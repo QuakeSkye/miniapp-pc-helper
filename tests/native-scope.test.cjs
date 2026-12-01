@@ -5,10 +5,12 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const source = readFileSync(path.join(__dirname, '../frida/hook.js'), 'utf8').replace(/\nmain\(\);\s*$/, '');
-const config = JSON.parse(readFileSync(path.join(__dirname, '../frida/config/win32/addresses.26073.json'), 'utf8'));
+const configs = ['addresses.26073.json', 'addresses.26308.json'].map(file =>
+  JSON.parse(readFileSync(path.join(__dirname, '../frida/config/win32', file), 'utf8'))
+);
 const targets = Object.keys(JSON.parse(readFileSync(path.join(__dirname, '../hema-targets.json'), 'utf8')));
 
-function launch({ ids = ['wx1111111111111111', 'wx1111111111111111'], scene = 1256, marker = 18, unreadable = false } = {}) {
+function launch({ config = configs[0], ids = ['wx1111111111111111', 'wx1111111111111111'], scene = 1256, marker = 18, unreadable = false } = {}) {
   const writes = [], messages = [];
   const pointers = new Map([[1064, 2000], [3616, 3000], [3008, 4000], [5544, 5000], [5016, 6000]]);
   class Pointer {
@@ -48,29 +50,36 @@ function launch({ ids = ['wx1111111111111111', 'wx1111111111111111'], scene = 12
   return { writes, messages, args, originalFlag };
 }
 
-test('unrelated AppID leaves launch data and debug flag unchanged', () => {
-  const r = launch();
-  assert.deepEqual(r.writes, []);
-  assert.equal(r.args[1], r.originalFlag);
-  assert.equal(r.messages.some(m => m.action === 'skipped'), true);
-  assert.equal(r.messages.some(m => m.appid), false);
-});
-test('mismatched, unreadable and unknown string layouts fail closed', () => {
-  for (const options of [{ ids: [targets[0], targets[1]] }, { marker: 128 }, { unreadable: true }]) {
-    const r = launch(options);
+for (const config of configs) {
+  test(`WMPF ${config.Version} unrelated AppID leaves launch data and debug flag unchanged`, () => {
+    const r = launch({ config });
     assert.deepEqual(r.writes, []);
     assert.equal(r.args[1], r.originalFlag);
+    assert.equal(r.messages.some(m => m.action === 'skipped'), true);
+    assert.equal(r.messages.some(m => m.appid), false);
+  });
+  test(`WMPF ${config.Version} mismatched, unreadable and unknown string layouts fail closed`, () => {
+    for (const options of [{ ids: [targets[0], targets[1]] }, { marker: 128 }, { unreadable: true }]) {
+      const r = launch({ config, ...options });
+      assert.deepEqual(r.writes, []);
+      assert.equal(r.args[1], r.originalFlag);
+    }
+  });
+  test(`WMPF ${config.Version} unsupported launch scene preserves even a supported app`, () => {
+    const r = launch({ config, ids: [targets[0], targets[0]], scene: 1000 });
+    assert.deepEqual(r.writes, []);
+    assert.equal(r.args[1], r.originalFlag);
+    assert.equal(r.messages.some(m => m.action === 'unsupported_scene' && m.scene === 1000), true);
+  });
+  for (const id of targets) {
+    for (const scene of [1256, 1065, 1183]) {
+      test(`WMPF ${config.Version} verified target ${id} (scene ${scene}) enables only its launch`, () => {
+        const r = launch({ config, ids: [id, id], scene });
+        assert.equal(r.args[1].value, 1n);
+        assert.equal(r.writes.some(([address, value]) => address === 6480 && value === 1101), true);
+        assert.equal(r.writes.some(([address, value]) => address === 6748 && value === 1), true);
+        assert.equal(r.messages.some(m => m.action === 'allowed' && m.appid === id), true);
+      });
+    }
   }
-});
-test('unsupported launch scene preserves even a supported app', () => {
-  const r = launch({ ids: [targets[0], targets[0]], scene: 1000 });
-  assert.deepEqual(r.writes, []);
-  assert.equal(r.args[1], r.originalFlag);
-});
-for (const id of targets) test(`verified target ${id} enables only its launch`, () => {
-  const r = launch({ ids: [id, id] });
-  assert.equal(r.args[1].value, 1n);
-  assert.equal(r.writes.some(([address, value]) => address === 6480 && value === 1101), true);
-  assert.equal(r.writes.some(([address, value]) => address === 6748 && value === 1), true);
-  assert.equal(r.messages.some(m => m.action === 'allowed' && m.appid === id), true);
-});
+}

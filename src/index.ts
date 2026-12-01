@@ -288,16 +288,22 @@ const fridaServer = async (options: CliOptions, logger: Logger): Promise<frida.S
             return;
         }
 
-        const payload = message.payload as { type?: string; action?: string; appid?: string };
+        const payload = message.payload as { type?: string; action?: string; appid?: string; scene?: number };
         if (payload?.type === "native-scope") {
-            logger.info(payload.action === "allowed" ? `[scope] Hema launch enabled: ${payload.appid}` : "[scope] non-target launch left unchanged");
+            if (payload.action === "allowed") {
+                logger.info(`[scope] Target launch enabled: ${payload.appid}`);
+            } else if (payload.action === "unsupported_scene") {
+                logger.info(`[scope] Target launch skipped (unsupported scene ${payload.scene}): ${payload.appid}`);
+            } else {
+                logger.info("[scope] non-target launch left unchanged");
+            }
         } else logger.frida_debug("[frida client]", message.payload);
     });
     await script.load();
     logger.info(
         `[frida] script loaded, WMPF version: ${wmpfVersion}, pid: ${wmpfPid}`,
     );
-    logger.info(`[frida] Hema-only native launch gate enabled; other miniapps retain normal launch`);
+    logger.info(`[frida] Allowlisted native launch gate enabled; other miniapps retain normal launch`);
     return session;
 };
 

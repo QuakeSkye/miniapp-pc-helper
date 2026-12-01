@@ -16,9 +16,9 @@ npm 包与 Frida 原生组件来自不同下载源；npm 成功不代表 GitHub 
 
 ## Unsupported WMPF version
 
-启动器仅允许实测过的 26073。可以从 WeChatAppEx 主进程的 `--flue-runtime-dir` 路径中的 `RadiumWMPF/<版本>/extracted/runtime` 查到实际版本。微信主程序版本号不是它。
+启动器仅允许实测过的版本（当前为 `26073` 与 `26308`）。可以从 WeChatAppEx 主进程的 `--flue-runtime-dir` 路径中的 `RadiumWMPF/<版本>/extracted/runtime` 查到实际版本。微信主程序版本号不是它。
 
-不要将 26073 偏移文件改名后给另一个版本使用。新版本需要独立适配，可参考上游 [ADAPTATION.md](../ADAPTATION.md) 及版本对应的证据。
+不要将某个版本的偏移文件改名后直接给另一个版本使用。新版本需要独立适配并核实 `AppIdStringOffsets`，可参考上游 [ADAPTATION.md](../ADAPTATION.md) 及版本对应的证据。
 
 ## 端口占用
 
@@ -34,7 +34,7 @@ Get-NetTCPConnection -LocalPort 9421,62000 -State Listen
 
 调试器在等待新的小程序连接。关闭盒马后，从微信列表重开，确保启动器先于盒马启动。如果刚完全退出过微信，需要重新启动辅助程序。查看 `logs/debugger.err.log` 和 `logs/debugger.out.log` 的最后几行。
 
-如果盒马是启动辅助程序之前缓存的普通会话，仅关闭窗口可能仍复用它。可在小程序右上角“…”菜单选择“重新进入小程序”，让新的原生启动经过 AppID 过滤；日志应出现 `[scope] Hema launch enabled`。
+如果目标小程序是启动辅助程序之前缓存的普通会话，仅关闭窗口可能仍复用它。可在小程序右上角“…”菜单选择“重新进入小程序”，让新的原生启动经过 AppID 过滤；日志应出现 `[scope] Target launch enabled`。
 
 ## waiting_for_platform_check / unsupported_module_signature / patch_failed
 

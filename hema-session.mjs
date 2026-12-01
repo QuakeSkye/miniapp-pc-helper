@@ -1,6 +1,6 @@
 // Local-only diagnostic client. Does not read tokens or accept privacy agreements.
 import WebSocket from 'ws';
-import { isSupportedApp } from './hema-targets.mjs';
+import { isSupportedApp, getTargetStrategy } from './hema-targets.mjs';
 
 const action = process.argv[2] || 'status';
 if (!['status', 'apply', 'restore'].includes(action)) throw Error('Use status, apply, or restore');
@@ -47,15 +47,32 @@ try {
       if (isSupportedApp(idValue)) { contextId = id; appid = idValue; break; }
     } catch {}
   }
-  if (!contextId) throw Error('Hema context not found. Open Hema after starting the debugger.');
+  if (!contextId) throw Error('Supported miniapp context not found. Open a supported target after starting the debugger.');
   if (action === 'status') {
-    console.log(checkedValue(await evaluate(contextId, "JSON.stringify({appid:wx.getAccountInfoSync().miniProgram.appId,platform:wx.getDeviceInfo().platform,patched:!!globalThis.__HEMA_DESKTOP_DIAG__,agreement:globalThis.__HEMA_DESKTOP_DIAG__?.manager.privateAgreement,queueLength:globalThis.__HEMA_DESKTOP_DIAG__?.manager.callbackQueue.length})")));
+    console.log(checkedValue(await evaluate(contextId, "JSON.stringify({appid:wx.getAccountInfoSync().miniProgram.appId,platform:wx.getDeviceInfo().platform,patched:!!globalThis.__HEMA_DESKTOP_DIAG__,kind:globalThis.__HEMA_DESKTOP_DIAG__?.kind||'hema',route:(typeof getCurrentPages==='function'?getCurrentPages().slice(-1)[0]?.route:undefined),agreement:globalThis.__HEMA_DESKTOP_DIAG__?.manager?.privateAgreement,queueLength:globalThis.__HEMA_DESKTOP_DIAG__?.manager?.callbackQueue?.length})")));
   } else if (action === 'restore') {
     console.log(checkedValue(await evaluate(contextId, "globalThis.__HEMA_DESKTOP_DIAG__?globalThis.__HEMA_DESKTOP_DIAG__.restore():'No session patch present'")));
-    console.log('Close Hema and stop the debugger to fully return to normal launch behavior.');
+    console.log('Close the miniapp and stop the debugger to fully return to normal launch behavior.');
   } else {
     const already = checkedValue(await evaluate(contextId, '!!globalThis.__HEMA_DESKTOP_DIAG__'));
     if (already) throw Error('Patch already active');
+    if (getTargetStrategy(appid) === 'sams') {
+      const expr = `(()=>{
+        if(wx.getAccountInfoSync().miniProgram.appId!==${JSON.stringify(appid)})throw Error('Wrong miniapp');
+        const pg=require('utils/platformGuard.js');
+        if(!pg||typeof pg.shouldGuardPlatform!=='function'||typeof pg.redirectIfPC!=='function'||typeof pg.isPCBlocked!=='function')throw Error('Module signature changed');
+        const onlineCfg=require('common/onlineConfig/index.js')?.default;
+        const orig={isPCBlocked:pg.isPCBlocked,shouldGuardPlatform:pg.shouldGuardPlatform,redirectIfPC:pg.redirectIfPC,generateNewConfig:onlineCfg?.generateNewConfig};
+        pg.isPCBlocked=function(){return false};pg.shouldGuardPlatform=function(){return false};pg.redirectIfPC=function(){return Promise.resolve(false)};
+        if(onlineCfg&&typeof orig.generateNewConfig==='function'){
+          onlineCfg.generateNewConfig=function(e){const r=orig.generateNewConfig.call(this,e);if(r&&typeof r==='object')r.enabledConfig=Object.assign({},r.enabledConfig,{allowComputerAccess:true});return r;};
+          if(onlineCfg.config&&typeof onlineCfg.config==='object')onlineCfg.config.enabledConfig=Object.assign({},onlineCfg.config.enabledConfig,{allowComputerAccess:true});
+        }
+        globalThis.__HEMA_DESKTOP_DIAG__={kind:'sams',pg,onlineCfg,orig,restore(){pg.isPCBlocked=orig.isPCBlocked;pg.shouldGuardPlatform=orig.shouldGuardPlatform;pg.redirectIfPC=orig.redirectIfPC;if(onlineCfg&&orig.generateNewConfig){onlineCfg.generateNewConfig=orig.generateNewConfig;if(onlineCfg.config?.enabledConfig)delete onlineCfg.config.enabledConfig.allowComputerAccess;}delete globalThis.__HEMA_DESKTOP_DIAG__;return 'restored';}};
+        return JSON.stringify({patched:true,kind:'sams'});
+      })()`;
+      console.log(checkedValue(await evaluate(contextId, expr)));
+    } else {
     const script = [...scripts.values()].find(s => s.executionContextId === contextId && s.url === 'https://usr/app-service.js');
     if (!script) throw Error('Hema app script not found');
     const { scriptSource: source } = await call('Debugger.getScriptSource', { scriptId: script.scriptId });
@@ -80,6 +97,7 @@ try {
       return JSON.stringify({patched:true,agreement:manager.privateAgreement,queueLength:manager.callbackQueue.length});
     })()`;
     console.log(checkedValue(await call('Debugger.evaluateOnCallFrame', { callFrameId: paused.callFrames[0].callFrameId, expression, returnByValue: true })));
+    }
   }
 } catch (error) {
   console.error(error.message);

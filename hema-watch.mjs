@@ -1,9 +1,9 @@
-// Reapply the local Hema platform patch when its JS context is recreated.
-// No account tokens are read. Existing consent is handled by Hema's own methods.
+// Reapply local platform compatibility patches when a supported JS context is recreated.
+// No account tokens are read. Existing consent is handled by each mini-program's own methods.
 import WebSocket from 'ws';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TARGETS, isSupportedApp } from './hema-targets.mjs';
+import { TARGETS, isSupportedApp, getTargetStrategy } from './hema-targets.mjs';
 
 const statePath = fileURLToPath(new URL('./hema-watch-status.json', import.meta.url));
 let ws, sequence = 0, generation = 0, initializing = false;
@@ -44,6 +44,75 @@ const patchExpression = appid => `(()=>{
   manager.prepareQueue(()=>{if(manager.callbackQueue.length)manager.requestQueue()});
   return 'patched';
 })()`;
+const samsPatchExpression = appid => `(()=>{
+  if(wx.getAccountInfoSync().miniProgram.appId!==${JSON.stringify(appid)})throw Error('Wrong miniapp');
+  if(globalThis.__HEMA_DESKTOP_DIAG__)return 'already_patched';
+  if(typeof require!=='function')return 'retry';
+  let pg,onlineCfg;
+  try{pg=require('utils/platformGuard.js');}catch{return 'retry';}
+  if(!pg||typeof pg.shouldGuardPlatform!=='function'||typeof pg.redirectIfPC!=='function'||typeof pg.isPCBlocked!=='function')return 'unsupported_module_signature';
+  try{onlineCfg=require('common/onlineConfig/index.js')?.default;}catch{}
+  const orig={
+    isPCBlocked:pg.isPCBlocked,
+    shouldGuardPlatform:pg.shouldGuardPlatform,
+    redirectIfPC:pg.redirectIfPC,
+    generateNewConfig:onlineCfg?.generateNewConfig,
+  };
+  pg.isPCBlocked=function(){return false};
+  pg.shouldGuardPlatform=function(){return false};
+  pg.redirectIfPC=function(){return Promise.resolve(false)};
+  if(onlineCfg&&typeof orig.generateNewConfig==='function'){
+    onlineCfg.generateNewConfig=function(e){
+      const res=orig.generateNewConfig.call(this,e);
+      if(res&&typeof res==='object'){
+        res.enabledConfig=Object.assign({},res.enabledConfig,{allowComputerAccess:true});
+      }
+      return res;
+    };
+    if(onlineCfg.config&&typeof onlineCfg.config==='object'){
+      onlineCfg.config.enabledConfig=Object.assign({},onlineCfg.config.enabledConfig,{allowComputerAccess:true});
+    }
+  }
+  const diag={
+    kind:'sams',
+    pg,
+    onlineCfg,
+    orig,
+    _recovered:false,
+    restore(){
+      pg.isPCBlocked=orig.isPCBlocked;
+      pg.shouldGuardPlatform=orig.shouldGuardPlatform;
+      pg.redirectIfPC=orig.redirectIfPC;
+      if(onlineCfg&&orig.generateNewConfig){
+        onlineCfg.generateNewConfig=orig.generateNewConfig;
+        if(onlineCfg.config&&onlineCfg.config.enabledConfig)delete onlineCfg.config.enabledConfig.allowComputerAccess;
+      }
+      delete globalThis.__HEMA_DESKTOP_DIAG__;
+      return 'restored';
+    },
+  };
+  globalThis.__HEMA_DESKTOP_DIAG__=diag;
+  const recover=(allowSkipCheck)=>{
+    if(diag._recovered)return;
+    const app=typeof getApp==='function'?getApp():null;
+    const pages=typeof getCurrentPages==='function'?getCurrentPages():[];
+    const onGuide=pages.some(p=>(p?.route||'').replace(/^\\//,'')==='pages/pcGuide/index');
+    const launchSkipped=allowSkipCheck&&app&&app.globalData&&!(app.globalData.sceneCode&&typeof app.globalData.sceneCode.getCode==='function');
+    if(!onGuide&&!launchSkipped)return;
+    diag._recovered=true;
+    const launchOpts=typeof wx.getLaunchOptionsSync==='function'?wx.getLaunchOptionsSync():{scene:1001,query:{}};
+    const enterOpts=typeof wx.getEnterOptionsSync==='function'?wx.getEnterOptionsSync():launchOpts;
+    if(onGuide){try{wx.reLaunch({url:'/pages/membership/index'})}catch{}}
+    if(app&&app.globalData&&!(app.globalData.sceneCode&&typeof app.globalData.sceneCode.getCode==='function')&&typeof app.onLaunch==='function'){
+      Promise.resolve(app.onLaunch(launchOpts)).then(()=>{
+        if(typeof app.onShow==='function')app.onShow(enterOpts);
+      }).catch(()=>{});
+    }
+  };
+  recover(false);
+  setTimeout(()=>recover(true),600);
+  return 'patched';
+})()`;
 async function inspectScripts() {
   if (busy || initializing || !enabled) return;
   busy = true;
@@ -58,10 +127,20 @@ async function inspectScripts() {
       if (current !== generation) return;
       const already = value(await call('Runtime.evaluate', { contextId: s.executionContextId, expression: '!!globalThis.__HEMA_DESKTOP_DIAG__', returnByValue: true }));
       if (already) { seen.add(s.scriptId); status('patched', { appid: id, name: TARGETS[id] }); continue; }
+      const strategy = getTargetStrategy(id);
+      if (strategy === 'sams') {
+        const outcome = value(await call('Runtime.evaluate', { contextId: s.executionContextId, expression: samsPatchExpression(id), returnByValue: true }));
+        if (outcome === 'retry') continue;
+        seen.add(s.scriptId);
+        if (outcome === 'patched' || outcome === 'already_patched') status('patched', { appid: id, name: TARGETS[id] });
+        else if (outcome === 'unsupported_module_signature') status('unsupported_module_signature', { appid: id, name: TARGETS[id] });
+        else status('unexpected_result', { appid: id, name: TARGETS[id] });
+        continue;
+      }
       const { scriptSource: source } = await call('Debugger.getScriptSource', { scriptId: s.scriptId });
       const marker = 'this.openModal=function(){';
       const index = source.indexOf(marker);
-      if (index < 0 || source.indexOf(marker, index + 1) >= 0) { seen.add(s.scriptId); status('unsupported_module_signature'); continue; }
+      if (index < 0 || source.indexOf(marker, index + 1) >= 0) { seen.add(s.scriptId); status('unsupported_module_signature', { appid: id, name: TARGETS[id] }); continue; }
       const pos = index + marker.length, before = source.slice(0, pos);
       const { breakpointId } = await call('Debugger.setBreakpoint', { location: { scriptId: s.scriptId, lineNumber: before.split('\n').length - 1, columnNumber: pos - before.lastIndexOf('\n') - 1 } });
       breakpoints.set(breakpointId, { contextId: s.executionContextId, appid: id }); seen.add(s.scriptId);
@@ -95,7 +174,7 @@ function connect() {
     if (pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); clearTimeout(p.timer); m.error ? p.reject(Error('CDP error')) : p.resolve(m.result); }
     else if (m.method === 'WMPF.sessionConnected') initialize();
     else if (m.method === 'WMPF.sessionDisconnected') { generation++; scripts.clear(); seen.clear(); breakpoints.clear(); status('waiting_for_miniapp'); }
-    else if (m.method === 'Debugger.scriptParsed' && m.params.url === 'https://usr/app-service.js') { scripts.set(m.params.scriptId, m.params); }
+    else if (m.method === 'Debugger.scriptParsed' && m.params.url === 'https://usr/app-service.js') { scripts.set(m.params.scriptId, m.params); inspectScripts(); }
     else if (m.method === 'Debugger.paused') handlePause(m.params);
   });
 }

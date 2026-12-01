@@ -23,9 +23,9 @@ $help.Size=New-Object System.Drawing.Size(490,110)
 $help.Text=@'
 使用步骤：
 1. 登录微信，进入“发现 → 小程序”列表。
-2. 点击下方“启动/修复”，然后进入鲜生或 NB。
+2. 点击下方“启动 / 修复”，然后进入盒马鲜生、超盒算 NB 或山姆会员商店。
 3. 若仍被挡住，点右上角“…”→“重新进入小程序”。
-鲜生与 NB 一次只开一个；切换时用圆形按钮关闭。
+多个目标一次只开一个；切换时请用右上角圆形按钮关闭当前目标。
 '@
 $form.Controls.Add($help)
 $start=New-Object System.Windows.Forms.Button
@@ -43,7 +43,7 @@ $logs.Size=New-Object System.Drawing.Size(170,40)
 $note=New-Object System.Windows.Forms.Label
 $note.Location=New-Object System.Drawing.Point(20,275)
 $note.Size=New-Object System.Drawing.Size(490,45)
-$note.Text='修复可能关闭当前盒马窗口，之后重新进入即可。关闭此面板不会停止后台辅助；需要停止时点“停止辅助”。'
+$note.Text='修复可能关闭当前调试中的目标小程序窗口，之后重新进入即可。关闭此面板不会停止后台辅助；需要停止时点“停止辅助”。'
 $form.Controls.AddRange(@($start,$stop,$logs,$note))
 function Refresh-HemaStatus {
     if ($script:busy) { return }
@@ -57,7 +57,7 @@ function Refresh-HemaStatus {
             'port_conflict' { $status.Text='端口被其他程序占用，请查看故障处理文档。';$status.ForeColor=[System.Drawing.Color]::DarkRed }
             'patch_failed' { $status.Text='本次放行失败。可尝试修复；仍失败请查看日志。';$status.ForeColor=[System.Drawing.Color]::DarkRed }
             'unsupported_module_signature' { $status.Text='小程序代码已变化，需要更新适配。';$status.ForeColor=[System.Drawing.Color]::DarkRed }
-            default { $status.Text='辅助已启动，等待盒马连接。请进入盒马，必要时选“重新进入小程序”。' }
+            default { $status.Text='辅助已启动，等待目标小程序连接。请进入盒马、NB 或山姆，必要时选“重新进入小程序”。' }
         }
     } catch { $status.Text='无法读取状态：'+$_.Exception.Message }
 }

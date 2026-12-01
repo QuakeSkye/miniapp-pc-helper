@@ -2,11 +2,12 @@ param([switch]$Repair)
 $ErrorActionPreference = 'Stop'
 $nodePath = (Get-Command node.exe).Source
 if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'node_modules\frida\build\frida_binding.node'))) { throw 'Run install.cmd first. Frida dependencies are missing.' }
-# Hema-specific launch is validated only for 26073; do not guess native offsets.
+# Native launch is validated only for verified WMPF builds; do not guess offsets.
+$supportedVersions = @(26073, 26308)
 $runtimeProcesses = @(Get-CimInstance Win32_Process -Filter "name = 'WeChatAppEx.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' })
 $versions = @($runtimeProcesses | ForEach-Object { $match=[regex]::Match($_.CommandLine,'RadiumWMPF[\\/](\d+)[\\/]'); if ($match.Success) { [int]$match.Groups[1].Value } } | Select-Object -Unique)
-if ($versions.Count -eq 0) { throw 'Open the mini-program list in WeChat first; then run start-hema.cmd before opening Hema.' }
-if ($versions.Count -ne 1 -or $versions[0] -ne 26073) { throw ('Unsupported WMPF version: ' + ($versions -join ',') + '. This Hema helper has been validated only on 26073. See docs/TROUBLESHOOTING.md.') }
+if ($versions.Count -eq 0) { throw 'Open the mini-program list in WeChat first; then run start-hema.cmd before opening a supported mini-program.' }
+if ($versions.Count -ne 1 -or ($supportedVersions -notcontains $versions[0])) { throw ('Unsupported WMPF version: ' + ($versions -join ',') + '. Verified builds: ' + ($supportedVersions -join ', ') + '. See docs/TROUBLESHOOTING.md.') }
 if ($Repair) { & (Join-Path $PSScriptRoot 'stop-hema-debug.ps1') }
 $logDir = Join-Path $PSScriptRoot 'logs'
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null

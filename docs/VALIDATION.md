@@ -69,3 +69,24 @@ User reported an unrelated ordinary mini-program (WorkBuddy) showing a developer
 Observed both background helper processes absent while an old status file still existed. The exact cause of their exit was not established. Added a process-aware status script, a visible Chinese WinForms panel and a `-Repair` launch option; no longer rely on stale state files as proof of liveness.
 
 Windows PowerShell 5.1 CLI checks observed stopped → repair/start → waiting-for-miniapp. Panel processes exposed the expected window title and were responsive. The panel uses UTF-8 BOM for Windows PowerShell 5.1 and a per-session mutex to prevent duplicate panels. No startup task or new native-hook changes were made by this UI addition.
+
+## 2026-12-01 — WMPF 26308 adaptation & Sam's Club (山姆会员商店) extension
+
+Same Windows x64 computer after official WeChat runtime upgraded to WMPF **26308** (`RadiumWMPF\26308\extracted\runtime`).
+
+| Item | Observed result |
+|---|---|
+| WeChat mini-program runtime | WMPF 26308 (`flue.dll`) |
+| Sam's Club AppID | `wxb344a8513eaaf849` (main package `403` during static analysis) |
+| Native offset derivation | Read-only `frida/autodetect/win32.js` produced `LoadStartHookOffset: 0x2e86700`, `CDPFilterHookOffset: 0x3a8fd70`, `CastToJsonHookOffset: 0xbbfeaa0` and identical struct offsets; read-only launch probe verified inline AppID strings at offsets `[176, 208]` |
+| Additional launch scenes | Observed scenes `1065` and `1183` on PC WeChat entry for `wxb344a8513eaaf849`; added common entry scenes while keeping `1000` strictly excluded and `1101` silently ignored |
+| Loopback listeners | `127.0.0.1:9421` and `127.0.0.1:62000` only |
+| Sam's Club patch mechanism | `utils/platformGuard.js` (`isPCBlocked`, `shouldGuardPlatform`, `redirectIfPC`) + `common/onlineConfig/index.js` (`allowComputerAccess: true`) + recovery from `/pages/pcGuide/index` back to `/pages/membership/index`; global `wx.getSystemInfoSync()` / `wx.getDeviceInfo()` left reporting Windows |
+| Live verification (user-confirmed) | Sam's Club bypassed `/pages/pcGuide/index` and opened normally (including close/reopen); Hema Fresh (`wx26a31270d9ab25e0`) and 超盒算 NB (`wx28be50015b0f8a29`) regressed and patched cleanly on WMPF 26308; non-target mini-program logged `[scope] non-target launch left unchanged` |
+| Automated checks | `npm run check` (TypeScript, JS syntax, 24 native-scope unit tests covering both 26073 and 26308) and PowerShell `Parser.ParseFile` checks passed |
+
+### Still not established
+
+- Compatibility on other computers, Windows ARM64, macOS, Linux, or future WMPF / mini-program package updates.
+- Cart, checkout, orders, payment, or sensitive risk-control/challenge flows (such as Tongdun/Turing/gateway-challenge triggers during checkout or account mutations).
+- Multiple simultaneous target debug sessions remain unsupported; switch targets by closing the active one with its top-right close button first.
