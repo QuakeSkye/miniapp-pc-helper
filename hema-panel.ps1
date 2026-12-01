@@ -77,6 +77,6 @@ $logs.Add_Click({ $p=Join-Path $PSScriptRoot 'logs'; if(Test-Path -LiteralPath $
 $timer=New-Object System.Windows.Forms.Timer
 $timer.Interval=4000
 $timer.Add_Tick({Refresh-HemaStatus})
-$form.Add_Shown({Refresh-HemaStatus;$timer.Start()})
+$form.Add_Shown({$form.Activate();Refresh-HemaStatus;$timer.Start()})
 $form.Add_FormClosed({$timer.Stop();$timer.Dispose()})
 try { [void]$form.ShowDialog() } finally { $panelMutex.ReleaseMutex(); $panelMutex.Dispose() }
