@@ -529,13 +529,18 @@ namespace MiniappPcHelper
             _stopBtn.Enabled = false;
             SetStatus(progressText, Color.DarkSlateGray);
 
+            string tempLog = Path.Combine(Path.GetTempPath(), "miniapp-pc-helper-" + Guid.NewGuid().ToString("N") + ".log");
             try
             {
                 string scriptPath = Path.Combine(_appDir, scriptName);
                 string psPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
-                string psCmd = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; & '" + scriptPath.Replace("'", "''") + "' " + extraArgs;
+                string safeScript = scriptPath.Replace("'", "''");
+                string safeLog = tempLog.Replace("'", "''");
+                string psCmd =
+                    "try { & '" + safeScript + "' " + extraArgs + " | Out-File -LiteralPath '" + safeLog + "' -Encoding UTF8 } " +
+                    "catch { ($_ | Out-String) | Out-File -LiteralPath '" + safeLog + "' -Encoding UTF8 -Append; exit 1 }";
 
-                var result = await Task.Run(() =>
+                int exitCode = await Task.Run(() =>
                 {
                     var psi = new ProcessStartInfo
                     {
@@ -544,24 +549,27 @@ namespace MiniappPcHelper
                         WorkingDirectory = _appDir,
                         UseShellExecute = false,
                         CreateNoWindow = true,
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        StandardOutputEncoding = Encoding.UTF8,
-                        StandardErrorEncoding = Encoding.UTF8
+                        RedirectStandardOutput = false,
+                        RedirectStandardError = false
                     };
                     using (var proc = Process.Start(psi))
                     {
-                        var outTask = proc.StandardOutput.ReadToEndAsync();
-                        var errTask = proc.StandardError.ReadToEndAsync();
-                        proc.WaitForExit();
-                        return Tuple.Create(proc.ExitCode, outTask.Result, errTask.Result);
+                        if (!proc.WaitForExit(45000))
+                        {
+                            try { proc.Kill(); } catch { }
+                            return -1;
+                        }
+                        return proc.ExitCode;
                     }
                 });
 
-                if (result.Item1 != 0)
+                if (exitCode != 0)
                 {
-                    string detail = !string.IsNullOrWhiteSpace(result.Item3) ? result.Item3.Trim() : result.Item2.Trim();
-                    if (string.IsNullOrWhiteSpace(detail)) detail = "脚本返回退出码 " + result.Item1;
+                    string detail = File.Exists(tempLog) ? File.ReadAllText(tempLog, Encoding.UTF8).Trim() : "";
+                    if (string.IsNullOrWhiteSpace(detail))
+                    {
+                        detail = exitCode == -1 ? "操作超时（超过 45 秒），请打开日志目录查看详情。" : ("脚本返回退出码 " + exitCode);
+                    }
                     MessageBox.Show(this, detail, errorTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
@@ -571,6 +579,7 @@ namespace MiniappPcHelper
             }
             finally
             {
+                try { if (File.Exists(tempLog)) File.Delete(tempLog); } catch { }
                 _busy = false;
                 _startBtn.Enabled = true;
                 _stopBtn.Enabled = true;

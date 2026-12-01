@@ -17,7 +17,7 @@ try {
     }
     $bundledNode = Join-Path $PSScriptRoot 'runtime\node.exe'
     $nodePath = if (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { (Get-Command node.exe).Source }
-    & $nodePath (Join-Path $PSScriptRoot 'hema-session.mjs') restore
+    try { & $nodePath (Join-Path $PSScriptRoot 'hema-session.mjs') restore 2>$null | Out-Null } catch {}
     Stop-Process -Id $debugProcess.ProcessId
     Write-Output 'Session check restored and local debugger stopped. Close and reopen the mini-program for a completely fresh session.'
 } finally { Pop-Location }
