@@ -43,7 +43,7 @@ jobs:
             if ($parseErrors.Count) { throw ($_.FullName + ": " + ($parseErrors | Out-String)) }
           }
 
-      - name: Build portable Windows x64 ZIP
+      - name: Build single-file EXE and portable ZIP (Windows x64)
         id: build
         shell: pwsh
         run: |
@@ -56,14 +56,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.build.outputs.tag }}
-          name: miniapp-pc-helper ${{ steps.build.outputs.tag }} (Windows x64 便携版)
+          name: miniapp-pc-helper ${{ steps.build.outputs.tag }} (Windows x64 免安装版)
           body: |
-            ## 绿色便携版（下载解压即用）
+            ## 免安装单文件应用（推荐，双击即用）
 
-            本版本已内置匹配的 Windows x64 Node.js 运行时、预编译脚本及官方 Frida 原生组件，**无需自行安装 Node.js 或配置代理下载依赖**。
+            直接下载下方 **`miniapp-pc-helper-${{ steps.build.outputs.tag }}-win-x64.exe`**，**无需解压、无需安装 Node.js、无需配置代理**，双击即可打开原生中文控制面板（全程零命令行黑窗）。
+
+            - **首次双击**：自动将内置运行环境静默缓存到 `%LocalAppData%\miniapp-pc-helper\`（约 2～4 秒），随后自动打开控制面板。
+            - **后续使用**：每次双击直接秒开控制面板。
+            - 同时提供绿色目录版 `miniapp-pc-helper-${{ steps.build.outputs.tag }}-win-x64.zip`，供需要直接查看或修改脚本的高级用户选用。
 
             ### 当前支持范围
-            - **系统架构**：Windows x64
+            - **系统架构**：Windows 10 / 11 x64
             - **已验证微信 WMPF 运行时**：`26073`、`26308`（不匹配时程序会主动停止保护）
             - **支持白名单小程序**：
               - 盒马鲜生（`wx26a31270d9ab25e0`）
@@ -72,17 +76,17 @@ jobs:
             - 普通非目标小程序保持原生启动，不进入调试通道。
 
             ### 快速使用
-            1. 下载下方 `miniapp-pc-helper-${{ steps.build.outputs.tag }}-win-x64.zip` 并完整解压到任意目录。
-            2. 登录官方电脑微信，进入 **发现 → 小程序** 列表。
-            3. 双击解压目录内的 `open-hema-panel.cmd` 打开中文控制面板，点击 **启动 / 修复**。
-            4. 从微信打开盒马鲜生、超盒算 NB 或山姆会员商店（如仍被拦截，点右上角 `…` → **重新进入小程序**）。
-            5. 一次请只打开一个目标小程序；切换目标前请先用右上角圆形关闭按钮关闭当前目标。
+            1. 登录官方电脑微信，进入 **发现 → 小程序** 列表。
+            2. 双击 `miniapp-pc-helper-${{ steps.build.outputs.tag }}-win-x64.exe` 打开控制面板，点击 **启动 / 修复**。
+            3. 从微信打开盒马鲜生、超盒算 NB 或山姆会员商店（如仍被拦截，点右上角 `…` → **重新进入小程序**）。
+            4. 一次请只打开一个目标小程序；切换目标前请先用右上角圆形关闭按钮关闭当前目标。
 
             ### 安全与校验提示
             - 本发布包由 GitHub Actions 在干净云端环境自动构建，可使用 `SHA256SUMS.txt` 校验文件完整性。
-            - 由于内置开源动态插桩组件 `frida_binding.node` 且未进行商业代码签名，从浏览器下载后 Windows SmartScreen 或部分杀毒软件可能拦截。如遇提示，请先核对 SHA256，并在解压前右键 ZIP → 属性 → 勾选“解除锁定”。
+            - 因个人开源项目未购买商业代码签名证书，且内置开源动态插桩组件 `frida_binding.node`，首次双击时 Windows SmartScreen 可能提示“Windows 已保护你的电脑”，核对 `SHA256` 后点 **更多信息 → 仍要运行** 即可。
             - 仅监听本机 `127.0.0.1:9421` 与 `127.0.0.1:62000`，不修改磁盘上的微信或小程序包，不代用户同意协议、不读取导出账号凭据。
-            - 遵循 `GPL-2.0-only` 开源许可，压缩包内已附带完整源码及第三方许可说明。
+            - 遵循 `GPL-2.0-only` 开源许可，程序内置完整源码与许可说明（可在面板左下角点“查看运行目录”随时审计）。
           files: |
+            release/miniapp-pc-helper-*-win-x64.exe
             release/miniapp-pc-helper-*-win-x64.zip
             release/SHA256SUMS.txt

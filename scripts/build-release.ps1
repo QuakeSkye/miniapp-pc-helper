@@ -150,12 +150,86 @@ try {
         $true
     )
 
-    $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $zipFileName = Split-Path -Leaf $zipPath
-    "$hash  $zipFileName" | Set-Content -LiteralPath $shaPath -Encoding Ascii
+    $zipSizeMb = [Math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 2)
+    Write-Host "[release] ZIP ready: $zipFileName ($zipSizeMb MB) SHA256=$zipHash"
 
-    $sizeMb = [Math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 2)
-    Write-Host "[release] Done: $zipFileName ($sizeMb MB) SHA256=$hash"
+    # Compile single-file Windows x64 GUI launcher (.exe) embedding the portable ZIP.
+    $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $refDir = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
+    if (-not (Test-Path -LiteralPath $csc)) { throw "64-bit .NET Framework csc.exe not found at $csc" }
+
+    $exeName = "miniapp-pc-helper-$safeVersion-win-x64.exe"
+    $exePath = Join-Path $OutDir $exeName
+    if (Test-Path -LiteralPath $exePath) { Remove-Item -LiteralPath $exePath -Force }
+
+    $numericVer = '1.0.0.0'
+    $verMatch = [regex]::Match($safeVersion, '(\d+)\.(\d+)\.(\d+)')
+    if ($verMatch.Success) {
+        $numericVer = "$($verMatch.Groups[1].Value).$($verMatch.Groups[2].Value).$($verMatch.Groups[3].Value).0"
+    }
+    $payloadId = "$safeVersion-$($zipHash.Substring(0, 12))"
+    $metaPath = Join-Path $stageParent 'BuildMeta.g.cs'
+    $metaCode = @"
+using System.Reflection;
+
+[assembly: AssemblyTitle("miniapp-pc-helper")]
+[assembly: AssemblyDescription("Windows WeChat Mini Program Desktop Compatibility Helper")]
+[assembly: AssemblyProduct("miniapp-pc-helper")]
+[assembly: AssemblyVersion("$numericVer")]
+[assembly: AssemblyFileVersion("$numericVer")]
+[assembly: AssemblyInformationalVersion("$safeVersion")]
+
+namespace MiniappPcHelper
+{
+    internal static class BuildMeta
+    {
+        public static readonly string AppVersion = "$safeVersion";
+        public static readonly string PayloadId = "$payloadId";
+    }
+}
+"@
+    [System.IO.File]::WriteAllText($metaPath, $metaCode, (New-Object System.Text.UTF8Encoding($true)))
+
+    Write-Host "[release] Compiling single-file GUI executable -> $exePath"
+    $cscArgs = @(
+        '/nologo',
+        '/target:winexe',
+        '/platform:x64',
+        '/optimize+',
+        '/codepage:65001',
+        ("/out:$exePath"),
+        ("/win32icon:" + (Join-Path $repoRoot 'assets\app.ico')),
+        ("/resource:$zipPath,miniapp.payload.zip"),
+        ("/r:" + (Join-Path $refDir 'System.dll')),
+        ("/r:" + (Join-Path $refDir 'System.Drawing.dll')),
+        ("/r:" + (Join-Path $refDir 'System.Windows.Forms.dll')),
+        ("/r:" + (Join-Path $refDir 'System.IO.Compression.dll')),
+        ("/r:" + (Join-Path $refDir 'System.IO.Compression.FileSystem.dll')),
+        ("/r:" + (Join-Path $refDir 'System.Web.Extensions.dll')),
+        (Join-Path $repoRoot 'launcher\MiniappPcHelper.cs'),
+        $metaPath
+    )
+    & $csc @cscArgs
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exePath)) {
+        throw 'Single-file GUI compilation failed.'
+    }
+
+    Write-Host "[release] Running single-file executable payload smoke test"
+    $smokeProc = Start-Process -FilePath $exePath -ArgumentList '--smoke-test' -Wait -PassThru
+    if ($smokeProc.ExitCode -ne 0) {
+        throw "Single-file executable smoke test failed with exit code $($smokeProc.ExitCode)."
+    }
+
+    $exeHash = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $exeSizeMb = [Math]::Round((Get-Item -LiteralPath $exePath).Length / 1MB, 2)
+    @(
+        "$exeHash  $exeName",
+        "$zipHash  $zipFileName"
+    ) | Set-Content -LiteralPath $shaPath -Encoding Ascii
+
+    Write-Host "[release] Done: $exeName ($exeSizeMb MB) SHA256=$exeHash"
 } finally {
     Pop-Location
 }
