@@ -101,11 +101,16 @@ try {
             Copy-Item -LiteralPath $localBinding -Destination (Join-Path $stagedBindingDir 'frida_binding.node')
         } else {
             Write-Host "[release] Downloading official Frida native binding via bundled Node $($nodeInfo.version)"
+            $oldPath = $env:PATH
+            $env:PATH = (Join-Path $stageDir 'node_modules\.bin') + [IO.Path]::PathSeparator + $runtimeDir + [IO.Path]::PathSeparator + $oldPath
             Push-Location (Join-Path $stageDir 'node_modules\frida')
             try {
                 & $stagedNode 'scripts\install.js'
                 if ($LASTEXITCODE -ne 0) { throw 'Frida native binding installation failed.' }
-            } finally { Pop-Location }
+            } finally {
+                Pop-Location
+                $env:PATH = $oldPath
+            }
         }
 
         if (-not (Test-Path -LiteralPath (Join-Path $stagedBindingDir 'frida_binding.node'))) {
