@@ -9,6 +9,7 @@
   "engines": { "node": ">=22" },
   "repository": { "type": "git", "url": "https://github.com/QuakeSkye/miniapp-pc-helper.git" },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.cpSync('src/third-party','dist/third-party',{recursive:true});\"",
     "check": "tsc --noEmit && node --check hema-watch.mjs && node --check hema-session.mjs && node --check hema-targets.mjs && node --check frida/hook.js && node --test tests/native-scope.test.cjs",
     "debug": "tsx src/index.ts",
     "watch:hema": "node hema-watch.mjs"

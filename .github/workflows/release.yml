@@ -1,0 +1,88 @@
+name: Build and Publish Portable Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24 x64
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          architecture: x64
+          cache: npm
+
+      - name: Install dependencies (dev + prod)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run source & unit checks
+        run: npm run check
+
+      - name: Parse PowerShell scripts
+        shell: pwsh
+        run: |
+          Get-ChildItem -LiteralPath . -Filter '*.ps1' -Recurse | Where-Object { $_.FullName -notmatch '[\\/](node_modules|release)[\\/]' } | ForEach-Object {
+            $tokens = $null; $parseErrors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$parseErrors)
+            if ($parseErrors.Count) { throw ($_.FullName + ": " + ($parseErrors | Out-String)) }
+          }
+
+      - name: Build portable Windows x64 ZIP
+        id: build
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if (-not $tag) { throw "Release tag is empty" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          .\scripts\build-release.ps1 -Version $tag
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.build.outputs.tag }}
+          name: miniapp-pc-helper ${{ steps.build.outputs.tag }} (Windows x64 便携版)
+          body: |
+            ## 绿色便携版（下载解压即用）
+
+            本版本已内置匹配的 Windows x64 Node.js 运行时、预编译脚本及官方 Frida 原生组件，**无需自行安装 Node.js 或配置代理下载依赖**。
+
+            ### 当前支持范围
+            - **系统架构**：Windows x64
+            - **已验证微信 WMPF 运行时**：`26073`、`26308`（不匹配时程序会主动停止保护）
+            - **支持白名单小程序**：
+              - 盒马鲜生（`wx26a31270d9ab25e0`）
+              - 超盒算 NB（`wx28be50015b0f8a29`）
+              - 山姆会员商店（`wxb344a8513eaaf849`）
+            - 普通非目标小程序保持原生启动，不进入调试通道。
+
+            ### 快速使用
+            1. 下载下方 `miniapp-pc-helper-${{ steps.build.outputs.tag }}-win-x64.zip` 并完整解压到任意目录。
+            2. 登录官方电脑微信，进入 **发现 → 小程序** 列表。
+            3. 双击解压目录内的 `open-hema-panel.cmd` 打开中文控制面板，点击 **启动 / 修复**。
+            4. 从微信打开盒马鲜生、超盒算 NB 或山姆会员商店（如仍被拦截，点右上角 `…` → **重新进入小程序**）。
+            5. 一次请只打开一个目标小程序；切换目标前请先用右上角圆形关闭按钮关闭当前目标。
+
+            ### 安全与校验提示
+            - 本发布包由 GitHub Actions 在干净云端环境自动构建，可使用 `SHA256SUMS.txt` 校验文件完整性。
+            - 由于内置开源动态插桩组件 `frida_binding.node` 且未进行商业代码签名，从浏览器下载后 Windows SmartScreen 或部分杀毒软件可能拦截。如遇提示，请先核对 SHA256，并在解压前右键 ZIP → 属性 → 勾选“解除锁定”。
+            - 仅监听本机 `127.0.0.1:9421` 与 `127.0.0.1:62000`，不修改磁盘上的微信或小程序包，不代用户同意协议、不读取导出账号凭据。
+            - 遵循 `GPL-2.0-only` 开源许可，压缩包内已附带完整源码及第三方许可说明。
+          files: |
+            release/miniapp-pc-helper-*-win-x64.zip
+            release/SHA256SUMS.txt

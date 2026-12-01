@@ -17,4 +17,7 @@ hema-watch-status.json
 *.pcapng
 *.har
 .release-check/
+dist/
+runtime/
+release/
 

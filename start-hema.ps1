@@ -1,6 +1,7 @@
 param([switch]$Repair)
 $ErrorActionPreference = 'Stop'
-$nodePath = (Get-Command node.exe).Source
+$bundledNode = Join-Path $PSScriptRoot 'runtime\node.exe'
+$nodePath = if (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { (Get-Command node.exe).Source }
 if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'node_modules\frida\build\frida_binding.node'))) { throw 'Run install.cmd first. Frida dependencies are missing.' }
 # Native launch is validated only for verified WMPF builds; do not guess offsets.
 $supportedVersions = @(26073, 26308)
@@ -16,12 +17,18 @@ if ($listener) {
     $owner = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $listener.OwningProcess)
     $ownerCommand = ([uri]::UnescapeDataString([string]$owner.CommandLine)).Replace('\','/')
     $rootMarker = $PSScriptRoot.Replace('\','/') + '/'
-    if ($owner.Name -ne 'node.exe' -or $owner.CommandLine -notmatch 'src[/\\]index\.ts' -or $ownerCommand.IndexOf($rootMarker,[StringComparison]::OrdinalIgnoreCase) -lt 0) { throw 'Port 62000 belongs to another program or checkout' }
+    if ($owner.Name -ne 'node.exe' -or $owner.CommandLine -notmatch '(src[/\\]index\.ts|dist[/\\]index\.js)' -or $ownerCommand.IndexOf($rootMarker,[StringComparison]::OrdinalIgnoreCase) -lt 0) { throw 'Port 62000 belongs to another program or checkout' }
 } else {
-    if (-not (Get-Process WeChatAppEx -ErrorAction SilentlyContinue)) { throw 'Open the mini-program list in WeChat first, then run this launcher before opening Hema.' }
-    $tsx = Join-Path $PSScriptRoot 'node_modules\tsx\dist\cli.mjs'
-    $entry = Join-Path $PSScriptRoot 'src\index.ts'
-    Start-Process -FilePath $nodePath -ArgumentList @(('"' + $tsx + '"'),('"' + $entry + '"')) -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'debugger.out.log') -RedirectStandardError (Join-Path $logDir 'debugger.err.log') | Out-Null
+    if (-not (Get-Process WeChatAppEx -ErrorAction SilentlyContinue)) { throw 'Open the mini-program list in WeChat first, then run this launcher before opening a supported mini-program.' }
+    $distEntry = Join-Path $PSScriptRoot 'dist\index.js'
+    if (Test-Path -LiteralPath $distEntry) {
+        $debuggerArgs = @(('"' + $distEntry + '"'))
+    } else {
+        $tsx = Join-Path $PSScriptRoot 'node_modules\tsx\dist\cli.mjs'
+        $entry = Join-Path $PSScriptRoot 'src\index.ts'
+        $debuggerArgs = @(('"' + $tsx + '"'),('"' + $entry + '"'))
+    }
+    Start-Process -FilePath $nodePath -ArgumentList $debuggerArgs -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'debugger.out.log') -RedirectStandardError (Join-Path $logDir 'debugger.err.log') | Out-Null
     $ready = $false
     for ($i=0; $i -lt 40; $i++) {
         Start-Sleep -Milliseconds 250

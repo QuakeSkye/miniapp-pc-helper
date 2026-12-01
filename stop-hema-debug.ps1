@@ -12,10 +12,12 @@ try {
     if (-not $listener) { Write-Output 'Hema debugger is not running'; return }
     $debugProcess = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $listener.OwningProcess)
     $debugCommand = ([uri]::UnescapeDataString([string]$debugProcess.CommandLine)).Replace('\','/')
-    if ($debugProcess.Name -ne 'node.exe' -or $debugProcess.CommandLine -notmatch 'src[/\\]index\.ts' -or $debugCommand.IndexOf(($PSScriptRoot.Replace('\','/') + '/'),[StringComparison]::OrdinalIgnoreCase) -lt 0) {
+    if ($debugProcess.Name -ne 'node.exe' -or $debugProcess.CommandLine -notmatch '(src[/\\]index\.ts|dist[/\\]index\.js)' -or $debugCommand.IndexOf(($PSScriptRoot.Replace('\','/') + '/'),[StringComparison]::OrdinalIgnoreCase) -lt 0) {
         throw 'Port owner does not match the expected debugger; no process was stopped'
     }
-    & node (Join-Path $PSScriptRoot 'hema-session.mjs') restore
+    $bundledNode = Join-Path $PSScriptRoot 'runtime\node.exe'
+    $nodePath = if (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { (Get-Command node.exe).Source }
+    & $nodePath (Join-Path $PSScriptRoot 'hema-session.mjs') restore
     Stop-Process -Id $debugProcess.ProcessId
-    Write-Output 'Session check restored and local debugger stopped. Close and reopen Hema for a completely fresh session.'
+    Write-Output 'Session check restored and local debugger stopped. Close and reopen the mini-program for a completely fresh session.'
 } finally { Pop-Location }

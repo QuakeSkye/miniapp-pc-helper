@@ -20,7 +20,19 @@ Windows 电脑微信**微信小程序桌面端兼容助手**（原 `hema-wechat-
 
 ## 快速开始
 
-### 1. 准备
+### 方式 A：直接下载绿色便携版（推荐，免安装 Node.js）
+
+1. 前往 [Releases 页面](https://github.com/QuakeSkye/miniapp-pc-helper/releases) 下载最新版 `miniapp-pc-helper-v*-win-x64.zip`（可选用同页的 `SHA256SUMS.txt` 校验完整性）。
+2. 如 Windows 提示文件来自互联网，可先右键 ZIP → 属性 → 勾选“解除锁定”，再完整解压到任意目录。
+3. 登录官方电脑微信，进入“发现 → 小程序”列表。
+4. 双击解压目录内的 `open-hema-panel.cmd` 打开中文控制面板，点击 **启动 / 修复**。
+5. 从微信打开**盒马鲜生**、**超盒算 NB** 或**山姆会员商店**（若仍被挡住，点右上角 `…` → **重新进入小程序**）。
+
+> 便携版已内置匹配的 Windows x64 Node.js 运行时、预编译脚本和官方 Frida 原生组件，不需要单独安装 Node.js 或执行 `install.cmd`。
+
+### 方式 B：从源码安装运行
+
+#### 1. 准备
 
 - Windows x64 与官方电脑微信，使用你自己的账号。
 - 安装 [Node.js](https://nodejs.org/) 22 或更高版本的 **x64** 版本；本项目实测 Node.js 24。
@@ -33,7 +45,7 @@ cd miniapp-pc-helper
 
 不要只下载 `start-hema.cmd`：它需要项目源码和依赖。
 
-### 2. 首次安装
+#### 2. 首次安装
 
 双击 `install.cmd`。也可在项目目录执行：
 
