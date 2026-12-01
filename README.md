@@ -1,8 +1,8 @@
-# hema-wechat-desktop
+# miniapp-pc-helper
 
-电脑微信**盒马鲜生**、**超盒算 NB**、**山姆会员商店**小程序的本地运行时兼容辅助程序，基于 [evi0s/WMPFDebugger](https://github.com/evi0s/WMPFDebugger)。
+Windows 电脑微信**微信小程序桌面端兼容助手**（原 `hema-wechat-desktop`），基于 [evi0s/WMPFDebugger](https://github.com/evi0s/WMPFDebugger)，目前支持**盒马鲜生**、**超盒算 NB**、**山姆会员商店**。
 
-这些小程序在 Windows 电脑微信上会检测桌面端平台并显示“当前环境不支持使用”或“暂不支持 Windows 系统设备”。本项目在官方微信小程序运行时中，仅为显式白名单目标按各自的前端门控逻辑应用最小化运行时补丁，保留全局设备 API 报告真实 `windows`，且不修改磁盘上的任何微信或小程序包文件。关闭重开目标小程序时，后台程序会自动重新应用。
+这些小程序在 Windows 电脑微信上会检测桌面端平台，并提示“当前环境不支持使用”或“为保障您的账号安全，本小程序目前仅支持个人移动设备访问（暂不支持Windows系统设备）”。本项目在官方微信小程序运行时中，仅为显式白名单目标按各自的前端门控逻辑应用最小化运行时补丁，保留全局设备 API 报告真实 `windows`，且不修改磁盘上的任何微信或小程序包文件。关闭重开目标小程序时，后台程序会自动重新应用。
 
 **已验证环境：Windows x64、WMPF `26073` 与 `26308`、Node.js 24 x64。** 尚未验证其他电脑、其他 WMPF 版本、下单或支付。详见[验证记录](docs/VALIDATION.md)。
 
@@ -27,8 +27,8 @@
 - 下载本仓库 ZIP 并完整解压，或使用 Git：
 
 ```powershell
-git clone https://github.com/QuakeSkye/hema-wechat-desktop.git
-cd hema-wechat-desktop
+git clone https://github.com/QuakeSkye/miniapp-pc-helper.git
+cd miniapp-pc-helper
 ```
 
 不要只下载 `start-hema.cmd`：它需要项目源码和依赖。

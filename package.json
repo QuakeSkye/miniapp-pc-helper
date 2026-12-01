@@ -1,13 +1,13 @@
 {
-  "name": "hema-wechat-desktop",
+  "name": "miniapp-pc-helper",
   "version": "1.0.0",
   "main": "src/index.ts",
   "license": "GPL-2.0-only",
   "author": "evi0s",
-  "description": "Local Hema desktop WeChat compatibility helper based on WMPFDebugger",
+  "description": "Local Windows WeChat mini-program desktop compatibility helper (Hema Fresh, Chaohesuan NB, Sam's Club) based on WMPFDebugger",
   "private": true,
   "engines": { "node": ">=22" },
-  "repository": { "type": "git", "url": "https://github.com/QuakeSkye/hema-wechat-desktop.git" },
+  "repository": { "type": "git", "url": "https://github.com/QuakeSkye/miniapp-pc-helper.git" },
   "scripts": {
     "check": "tsc --noEmit && node --check hema-watch.mjs && node --check hema-session.mjs && node --check hema-targets.mjs && node --check frida/hook.js && node --test tests/native-scope.test.cjs",
     "debug": "tsx src/index.ts",

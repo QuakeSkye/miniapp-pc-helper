@@ -6,7 +6,7 @@ if (-not $created) { $panelMutex.Dispose(); return }
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $script:busy=$false
 $form=New-Object System.Windows.Forms.Form
-$form.Text='盒马电脑端助手'
+$form.Text='小程序电脑端助手'
 $form.Size=New-Object System.Drawing.Size(540,365)
 $form.StartPosition='CenterScreen'
 $form.Font=New-Object System.Drawing.Font('Microsoft YaHei UI',10)
