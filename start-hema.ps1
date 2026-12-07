@@ -4,7 +4,7 @@ $bundledNode = Join-Path $PSScriptRoot 'runtime\node.exe'
 $nodePath = if (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { (Get-Command node.exe).Source }
 if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'node_modules\frida\build\frida_binding.node'))) { throw 'Run install.cmd first. Frida dependencies are missing.' }
 # Native launch is validated only for verified WMPF builds; do not guess offsets.
-$supportedVersions = @(26073, 26308)
+$supportedVersions = @(26073, 26308, 26318)
 $runtimeProcesses = @(Get-CimInstance Win32_Process -Filter "name = 'WeChatAppEx.exe'" | Where-Object { $_.CommandLine -notmatch '--type=' })
 $versions = @($runtimeProcesses | ForEach-Object { $match=[regex]::Match($_.CommandLine,'RadiumWMPF[\\/](\d+)[\\/]'); if ($match.Success) { [int]$match.Groups[1].Value } } | Select-Object -Unique)
 if ($versions.Count -eq 0) { throw 'Open the mini-program list in WeChat first; then run start-hema.cmd before opening a supported mini-program.' }

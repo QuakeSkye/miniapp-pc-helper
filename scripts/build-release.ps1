@@ -73,7 +73,7 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $stageDir 'frida\config\win32') -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repoRoot 'frida\hook.js') -Destination (Join-Path $stageDir 'frida\hook.js')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'frida\autodetect') -Destination (Join-Path $stageDir 'frida\autodetect') -Recurse
-    foreach ($ver in @('26073', '26308')) {
+    foreach ($ver in @('26073', '26308', '26318')) {
         Copy-Item -LiteralPath (Join-Path $repoRoot "frida\config\win32\addresses.$ver.json") -Destination (Join-Path $stageDir "frida\config\win32\addresses.$ver.json")
     }
 

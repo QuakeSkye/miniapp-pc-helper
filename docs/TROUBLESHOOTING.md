@@ -16,7 +16,7 @@ npm 包与 Frida 原生组件来自不同下载源；npm 成功不代表 GitHub 
 
 ## Unsupported WMPF version
 
-启动器仅允许实测过的版本（当前为 `26073` 与 `26308`）。可以从 WeChatAppEx 主进程的 `--flue-runtime-dir` 路径中的 `RadiumWMPF/<版本>/extracted/runtime` 查到实际版本。微信主程序版本号不是它。
+启动器仅允许实测过的版本（当前为 `26073`、`26308` 与 `26318`）。可以从 WeChatAppEx 主进程的 `--flue-runtime-dir` 路径中的 `RadiumWMPF/<版本>/extracted/runtime` 查到实际版本。微信主程序版本号不是它。
 
 不要将某个版本的偏移文件改名后直接给另一个版本使用。新版本需要独立适配并核实 `AppIdStringOffsets`，可参考上游 [ADAPTATION.md](../ADAPTATION.md) 及版本对应的证据。
 

@@ -99,7 +99,8 @@ namespace MiniappPcHelper
                 "hema-watch.mjs",
                 "frida/hook.js",
                 "frida/config/win32/addresses.26073.json",
-                "frida/config/win32/addresses.26308.json"
+                "frida/config/win32/addresses.26308.json",
+                "frida/config/win32/addresses.26318.json"
             };
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -392,7 +393,7 @@ namespace MiniappPcHelper
                 Size = new Size(258, 22),
                 TextAlign = ContentAlignment.MiddleRight,
                 ForeColor = Color.Gray,
-                Text = "已验证 WMPF：26073 / 26308"
+                Text = "已验证 WMPF：26073 / 26308 / 26318"
             };
 
             _startBtn.Click += async (s, e) => await RunHelperScriptAsync("start-hema.ps1", "-Repair", "正在启动 / 修复，请稍候…", "启动未完成");

@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const source = readFileSync(path.join(__dirname, '../frida/hook.js'), 'utf8').replace(/\nmain\(\);\s*$/, '');
-const configs = ['addresses.26073.json', 'addresses.26308.json'].map(file =>
+const configs = ['addresses.26073.json', 'addresses.26308.json', 'addresses.26318.json'].map(file =>
   JSON.parse(readFileSync(path.join(__dirname, '../frida/config/win32', file), 'utf8'))
 );
 const targets = Object.keys(JSON.parse(readFileSync(path.join(__dirname, '../hema-targets.json'), 'utf8')));

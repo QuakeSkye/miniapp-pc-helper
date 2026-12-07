@@ -90,3 +90,17 @@ Same Windows x64 computer after official WeChat runtime upgraded to WMPF **26308
 - Compatibility on other computers, Windows ARM64, macOS, Linux, or future WMPF / mini-program package updates.
 - Cart, checkout, orders, payment, or sensitive risk-control/challenge flows (such as Tongdun/Turing/gateway-challenge triggers during checkout or account mutations).
 - Multiple simultaneous target debug sessions remain unsupported; switch targets by closing the active one with its top-right close button first.
+
+## 2026-12-07 — WMPF 26318 adaptation
+
+Same Windows x64 computer after official WeChat runtime upgraded to WMPF **26318** (`RadiumWMPF\26318\extracted\runtime`).
+
+| Item | Observed result |
+|---|---|
+| WeChat mini-program runtime | WMPF 26318 (`flue.dll`) |
+| Native offset derivation | Read-only `frida/autodetect/win32.js` produced `LoadStartHookOffset: 0x2e876c0`, `CDPFilterHookOffset: 0x3a90ea0`, `CastToJsonHookOffset: 0xbbff8c0` and identical struct offsets; read-only launch probe verified inline AppID strings at offsets `[176, 208]` |
+| Loopback listeners | `127.0.0.1:9421` and `127.0.0.1:62000` only |
+| Live verification (user-confirmed) | All three allowlisted targets — Hema Fresh (`wx26a31270d9ab25e0`), Sam's Club (`wxb344a8513eaaf849`), and 超盒算 NB (`wx28be50015b0f8a29`) — connected via native gate, patched, and opened normally on WMPF 26318 |
+| Automated checks | `npm run check` (36 native-scope unit tests covering 26073, 26308, and 26318), C# launcher build check, and PowerShell `Parser.ParseFile` checks passed |
+
+Still not established: cart/order/payment flows, non-x64/other OS environments, or future WMPF/package updates.
