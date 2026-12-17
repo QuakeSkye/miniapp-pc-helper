@@ -18,14 +18,21 @@ Windows 电脑微信**微信小程序桌面端兼容助手**（原 `hema-wechat-
 
 如果让 AI 操作，请把本仓库链接交给它，并要求先完整阅读 [AGENTS.md](AGENTS.md)。
 
+## 界面预览
+
+![小程序电脑端助手控制面板](assets/screenshot-panel.png)
+
+> 采用双栏 Bento 控制面板与「玻璃鲜购」托盘图标；点击窗口右上角 `×` 会最小化到右下角系统托盘保持后台运行，左键托盘图标可重新打开，右键支持一键停止辅助或退出。
+
 ## 快速开始
 
 ### 方式 A：下载免安装单文件程序 `.exe`（最推荐，双击即用）
 
-1. 前往 [Releases 页面](https://github.com/QuakeSkye/miniapp-pc-helper/releases) 下载最新版 **`miniapp-pc-helper-v*-win-x64.exe`**（可选用同页 `SHA256SUMS.txt` 校验完整性）。
+1. 前往 [Releases 页面](https://github.com/QuakeSkye/miniapp-pc-helper/releases) 下载最新版 **`miniapp-pc-helper-v*-win-x64.exe`**（可选用同页 `SHA256SUMS.txt` 校验完整性，各版本更新内容见 [更新日志](CHANGELOG.md)）。
 2. 登录官方电脑微信，进入“发现 → 小程序”列表。
 3. 直接双击下载的 `.exe` 打开中文控制面板（首次运行会自动静默初始化约 2～4 秒，全程无命令行黑窗；如遇 Windows SmartScreen 未签名提示，核对 SHA256 后点“更多信息 → 仍要运行”）。
 4. 在面板点击 **启动 / 修复**，随后从微信打开**盒马鲜生**、**超盒算 NB** 或**山姆会员商店**（若仍被挡住，点右上角 `…` → **重新进入小程序**）。
+5. 点击窗口右上角 `×` 后程序会自动缩入右下角系统托盘继续在后台生效；需要还原面板时左键点击托盘图标或再次双击 `.exe`，需要停用时可右键托盘菜单选择 **停止辅助** 或 **停止辅助并退出**。
 
 > 单文件程序已内置匹配的 Windows x64 Node.js 运行时、预编译脚本和官方 Frida 原生组件，无需安装 Node.js 或手动解压；如需直接查看/修改脚本，也可在同页下载便携目录版 `.zip`，或点击面板左下角“查看运行目录”。
 
@@ -131,6 +138,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Proxy http:
 | `frida/config/win32/addresses.26308.json` | WMPF `26308` 已验证原生偏移 |
 | `frida/config/win32/addresses.26318.json` | WMPF `26318` 已验证原生偏移 |
 | [AGENTS.md](AGENTS.md) | AI 操作顺序、边界和成功判据 |
+| [更新日志](CHANGELOG.md) | 各版本功能升级与问题修复记录 |
 | [故障处理](docs/TROUBLESHOOTING.md) | 安装、连接、白屏及签名变化 |
 | [验证记录](docs/VALIDATION.md) | 已测范围及未测范围 |
 | [上游来源](UPSTREAM.md) | 原始项目、版本配置来源和修改说明 |

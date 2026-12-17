@@ -115,3 +115,14 @@ Same Windows x64 computer on WMPF **26318** with Hema Fresh (`wx26a31270d9ab25e0
 | Patch update | Updated `hema-watch.mjs` and `hema-session.mjs` to reset `getApp().globalZIndex` back to `1000` whenever `>= 9999999` (immediately after `popup.clear()` and with a `50ms` follow-up timer cleared on `restore()`), preserving the pre-reset value in `__HEMA_DESKTOP_DIAG__.originalGlobalZIndex`. |
 | Live verification (user-confirmed + read-only CDP) | Reopening Hema Fresh observed `originalGlobalZIndex: 10000000` reset to `1000` (`1001` on popup open); clicking "成分配料" opened the "商品参数" sheet with both `.mot-overlay` and `.mot-popup` at `z-index: 1001` and interactive popup content on top. User confirmed 超盒算 NB (`wx28be50015b0f8a29`) and 山姆会员商店 (`wxb344a8513eaaf849`) do not exhibit this product-parameter popup issue. |
 | Automated checks | `npm run check`, PowerShell `Parser.ParseFile` checks across `*.ps1`, and `scripts/build-release.ps1 -Version v1.0.4 -ReuseLocalFrida` (including bundled Node/Frida and single-file `.exe --smoke-test`) passed. |
+
+## 2026-12-17 — v1.0.5 Desktop GUI redesign, Glass Fresh icon & system tray
+
+Windows x64 desktop launcher (`launcher/MiniappPcHelper.cs`), icon assets (`assets/logo.png`, `assets/app.ico`), screenshot (`assets/screenshot-panel.png`), and release workflow (`.github/workflows/release.yml`, `CHANGELOG.md`, `README.md`).
+
+| Item | Observed result |
+|---|---|
+| UI & brand assets | Redesigned `ControlPanelForm` and `ExtractSplashForm` with a spacious two-column Bento layout (`740×456`, DPI-scaled, double-buffered custom controls), non-technical user copy, embedded `miniapp.logo.png`, and multi-size `assets/app.ico` derived from the chosen "玻璃鲜购" icon. |
+| System tray behavior | Added `NotifyIcon` and `ContextMenuStrip` on `ControlPanelForm`: clicking `×` (`CloseReason.UserClosing`) cancels close and hides to the Windows notification area with a one-time balloon tip; left-clicking the tray icon or relaunching the `.exe` (`RegisterWindowMessage("MiniappPcHelper_ShowMainWindow_v1")` + `PostMessage`) restores and focuses the window; tray context menu exposes status, `打开主窗口`, `启动 / 修复`, `停止辅助`, and `停止辅助并退出`. |
+| Live user verification | User launched local `miniapp-pc-helper-v1.0.5-win-x64.exe` and confirmed closing minimizes cleanly to the system tray, restoring works, and mini-program helper controls work normally. |
+| Automated checks | `npm run check` (`tsc --noEmit`, `node --check`, 36/36 `native-scope.test.cjs`), `Parser.ParseFile` across all `*.ps1`, `CHANGELOG.md` release-note extraction check, and `scripts/build-release.ps1 -Version v1.0.5 -ReuseLocalFrida` (bundled Frida + Node tests + `.exe --smoke-test`) passed. |

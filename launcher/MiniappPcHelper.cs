@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
@@ -38,6 +40,24 @@ namespace MiniappPcHelper
         [DllImport("user32.dll")]
         public static extern bool SetForegroundWindow(IntPtr hWnd);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int RegisterWindowMessage(string lpString);
+
+        [DllImport("user32.dll")]
+        public static extern bool PostMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
+
+        public static readonly IntPtr HWND_BROADCAST = (IntPtr)0xffff;
+        public static readonly int ShowMainWindowMessage = RegisterWindowMessage("MiniappPcHelper_ShowMainWindow_v1");
+
+        public static void NotifyExistingInstance()
+        {
+            if (ShowMainWindowMessage != 0)
+            {
+                PostMessage(HWND_BROADCAST, ShowMainWindowMessage, IntPtr.Zero, IntPtr.Zero);
+            }
+            BringExistingToFront("小程序电脑端助手");
+        }
+
         public static void BringExistingToFront(string titlePrefix)
         {
             EnumWindows((hWnd, lParam) =>
@@ -53,6 +73,442 @@ namespace MiniappPcHelper
                 }
                 return true;
             }, IntPtr.Zero);
+        }
+    }
+
+    internal static class UiHelpers
+    {
+        public const string LogoResourceName = "miniapp.logo.png";
+
+        public static Image LoadEmbeddedLogo(Icon fallbackIcon)
+        {
+            try
+            {
+                using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(LogoResourceName))
+                {
+                    if (stream != null)
+                    {
+                        using (var loaded = Image.FromStream(stream))
+                        {
+                            return new Bitmap(loaded);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (fallbackIcon != null)
+            {
+                try { return fallbackIcon.ToBitmap(); } catch { }
+            }
+            return null;
+        }
+
+        public static GraphicsPath CreateRoundedRectPath(RectangleF bounds, float radius)
+        {
+            var path = new GraphicsPath();
+            float r = Math.Max(0f, Math.Min(radius, Math.Min(bounds.Width, bounds.Height) / 2f));
+            if (r <= 0.5f)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+            float d = r * 2f;
+            path.AddArc(bounds.X, bounds.Y, d, d, 180f, 90f);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270f, 90f);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0f, 90f);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90f, 90f);
+            path.CloseFigure();
+            return path;
+        }
+
+        public static void ConfigureHighQuality(Graphics g)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        }
+    }
+
+    internal sealed class ModernButton : Control
+    {
+        private bool _hover;
+        private bool _pressed;
+        private bool _isPrimary;
+        private float _dpiScale = 1f;
+
+        public ModernButton(bool isPrimary, float dpiScale)
+        {
+            _isPrimary = isPrimary;
+            _dpiScale = dpiScale;
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.UserPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.Selectable
+                | ControlStyles.SupportsTransparentBackColor,
+                true
+            );
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            BackColor = Color.Transparent;
+            Font = new Font("Microsoft YaHei UI", 9.5f, isPrimary ? FontStyle.Bold : FontStyle.Regular);
+        }
+
+        private int Scale(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            if (!Enabled)
+            {
+                _hover = false;
+                _pressed = false;
+                Cursor = Cursors.Default;
+            }
+            else
+            {
+                Cursor = Cursors.Hand;
+            }
+            Invalidate();
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            if (Enabled) { _hover = true; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hover = false;
+            _pressed = false;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (Enabled && e.Button == MouseButtons.Left)
+            {
+                Focus();
+                _pressed = true;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (_pressed)
+            {
+                _pressed = false;
+                Invalidate();
+            }
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (Enabled && (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter))
+            {
+                OnClick(EventArgs.Empty);
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            UiHelpers.ConfigureHighQuality(e.Graphics);
+
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            float radius = Scale(10);
+
+            using (var path = UiHelpers.CreateRoundedRectPath(rect, radius))
+            {
+                if (_isPrimary)
+                {
+                    Color topColor;
+                    Color bottomColor;
+                    if (!Enabled)
+                    {
+                        topColor = Color.FromArgb(147, 197, 253);
+                        bottomColor = Color.FromArgb(147, 197, 253);
+                    }
+                    else if (_pressed)
+                    {
+                        topColor = Color.FromArgb(30, 58, 138);
+                        bottomColor = Color.FromArgb(30, 64, 175);
+                    }
+                    else if (_hover)
+                    {
+                        topColor = Color.FromArgb(29, 78, 216);
+                        bottomColor = Color.FromArgb(30, 64, 175);
+                    }
+                    else
+                    {
+                        topColor = Color.FromArgb(37, 99, 235);
+                        bottomColor = Color.FromArgb(29, 78, 216);
+                    }
+
+                    using (var brush = new LinearGradientBrush(rect, topColor, bottomColor, LinearGradientMode.Vertical))
+                    {
+                        e.Graphics.FillPath(brush, path);
+                    }
+
+                    if (Focused && Enabled)
+                    {
+                        using (var focusPen = new Pen(Color.FromArgb(191, 219, 254), 1.5f))
+                        {
+                            e.Graphics.DrawPath(focusPen, path);
+                        }
+                    }
+                }
+                else
+                {
+                    Color fillColor;
+                    Color borderColor;
+                    if (!Enabled)
+                    {
+                        fillColor = Color.FromArgb(248, 250, 252);
+                        borderColor = Color.FromArgb(226, 232, 240);
+                    }
+                    else if (_pressed)
+                    {
+                        fillColor = Color.FromArgb(226, 232, 240);
+                        borderColor = Color.FromArgb(148, 163, 184);
+                    }
+                    else if (_hover)
+                    {
+                        fillColor = Color.FromArgb(241, 245, 249);
+                        borderColor = Color.FromArgb(148, 163, 184);
+                    }
+                    else
+                    {
+                        fillColor = Color.White;
+                        borderColor = Color.FromArgb(203, 213, 225);
+                    }
+
+                    using (var brush = new SolidBrush(fillColor))
+                    {
+                        e.Graphics.FillPath(brush, path);
+                    }
+                    using (var pen = new Pen(Focused && Enabled ? Color.FromArgb(37, 99, 235) : borderColor, 1f))
+                    {
+                        e.Graphics.DrawPath(pen, path);
+                    }
+                }
+
+                Color textColor = _isPrimary
+                    ? Color.White
+                    : (Enabled ? Color.FromArgb(51, 65, 85) : Color.FromArgb(148, 163, 184));
+
+                using (var textBrush = new SolidBrush(textColor))
+                using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    e.Graphics.DrawString(Text, Font, textBrush, rect, sf);
+                }
+            }
+        }
+    }
+
+    internal sealed class StatusPillControl : Control
+    {
+        private Color _pillBack = Color.FromArgb(226, 232, 240);
+        private Color _pillText = Color.FromArgb(71, 85, 105);
+        private Color _dotColor = Color.FromArgb(148, 163, 184);
+        private float _dpiScale = 1f;
+
+        public StatusPillControl(float dpiScale)
+        {
+            _dpiScale = dpiScale;
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.UserPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.SupportsTransparentBackColor,
+                true
+            );
+            BackColor = Color.Transparent;
+            Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
+        }
+
+        private int Scale(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
+
+        public void SetState(string text, Color pillBack, Color pillText, Color dotColor)
+        {
+            Text = text;
+            _pillBack = pillBack;
+            _pillText = pillText;
+            _dotColor = dotColor;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            UiHelpers.ConfigureHighQuality(e.Graphics);
+
+            var rect = new RectangleF(0f, 0f, Width - 1f, Height - 1f);
+            using (var path = UiHelpers.CreateRoundedRectPath(rect, Scale(11)))
+            using (var backBrush = new SolidBrush(_pillBack))
+            {
+                e.Graphics.FillPath(backBrush, path);
+            }
+
+            float dotSize = Scale(9);
+            float dotX = Scale(13);
+            float dotY = (Height - dotSize) / 2f;
+            using (var dotBrush = new SolidBrush(_dotColor))
+            {
+                e.Graphics.FillEllipse(dotBrush, dotX, dotY, dotSize, dotSize);
+            }
+
+            float textLeft = dotX + dotSize + Scale(9);
+            var textRect = new RectangleF(textLeft, 0f, Math.Max(10f, Width - textLeft - Scale(10)), Height);
+            using (var textBrush = new SolidBrush(_pillText))
+            using (var sf = new StringFormat
+            {
+                Alignment = StringAlignment.Near,
+                LineAlignment = StringAlignment.Center,
+                Trimming = StringTrimming.EllipsisCharacter,
+                FormatFlags = StringFormatFlags.NoWrap
+            })
+            {
+                e.Graphics.DrawString(Text ?? "", Font, textBrush, textRect, sf);
+            }
+        }
+    }
+
+    internal sealed class TargetRowControl : Control
+    {
+        private bool _active;
+        private readonly float _dpiScale;
+        private readonly Font _boldFont;
+        private readonly Font _badgeFont;
+
+        public TargetRowControl(string targetName, float dpiScale)
+        {
+            _dpiScale = dpiScale;
+            Text = targetName;
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.UserPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw
+                | ControlStyles.SupportsTransparentBackColor,
+                true
+            );
+            BackColor = Color.Transparent;
+            Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular);
+            _boldFont = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold);
+            _badgeFont = new Font("Microsoft YaHei UI", 7.8f, FontStyle.Bold);
+        }
+
+        private int Scale(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
+
+        public void SetActive(bool active)
+        {
+            if (_active != active)
+            {
+                _active = active;
+                Invalidate();
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _boldFont.Dispose();
+                _badgeFont.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            UiHelpers.ConfigureHighQuality(e.Graphics);
+
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var path = UiHelpers.CreateRoundedRectPath(rect, Scale(10)))
+            {
+                Color bg = _active ? Color.White : Color.FromArgb(238, 243, 249);
+                using (var backBrush = new SolidBrush(bg))
+                {
+                    e.Graphics.FillPath(backBrush, path);
+                }
+                if (_active)
+                {
+                    using (var borderPen = new Pen(Color.FromArgb(203, 213, 225), 1f))
+                    {
+                        e.Graphics.DrawPath(borderPen, path);
+                    }
+                }
+            }
+
+            float dotSize = Scale(8);
+            float dotX = Scale(14);
+            float dotY = (Height - dotSize) / 2f;
+            using (var dotBrush = new SolidBrush(_active ? Color.FromArgb(16, 185, 129) : Color.FromArgb(203, 213, 225)))
+            {
+                e.Graphics.FillEllipse(dotBrush, dotX, dotY, dotSize, dotSize);
+            }
+
+            int badgeWidth = _active ? Scale(54) : 0;
+            float textLeft = dotX + dotSize + Scale(10);
+            float textWidth = Math.Max(10f, Width - textLeft - badgeWidth - Scale(12));
+            var textRect = new RectangleF(textLeft, 0f, textWidth, Height);
+            using (var textBrush = new SolidBrush(_active ? Color.FromArgb(15, 23, 42) : Color.FromArgb(71, 85, 105)))
+            using (var sf = new StringFormat
+            {
+                Alignment = StringAlignment.Near,
+                LineAlignment = StringAlignment.Center,
+                Trimming = StringTrimming.EllipsisCharacter,
+                FormatFlags = StringFormatFlags.NoWrap
+            })
+            {
+                e.Graphics.DrawString(Text ?? "", _active ? _boldFont : Font, textBrush, textRect, sf);
+            }
+
+            if (_active)
+            {
+                float bw = Scale(48);
+                float bh = Scale(22);
+                var badgeRect = new RectangleF(Width - bw - Scale(10), (Height - bh) / 2f, bw, bh);
+                using (var badgePath = UiHelpers.CreateRoundedRectPath(badgeRect, bh / 2f))
+                using (var badgeFill = new SolidBrush(Color.FromArgb(236, 253, 245)))
+                using (var badgeBrush = new SolidBrush(Color.FromArgb(4, 120, 87)))
+                using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    e.Graphics.FillPath(badgeFill, badgePath);
+                    e.Graphics.DrawString("使用中", _badgeFont, badgeBrush, badgeRect, sf);
+                }
+            }
         }
     }
 
@@ -184,7 +640,7 @@ namespace MiniappPcHelper
                             if (done % 12 == 0 || done == total)
                             {
                                 int pct = Math.Min(99, (int)((done * 100L) / total));
-                                onProgress(pct, string.Format("正在解压运行环境 ({0}%)…", pct));
+                                onProgress(pct, string.Format("正在初始化运行环境 ({0}%)…", pct));
                             }
                         }
                     }
@@ -197,7 +653,6 @@ namespace MiniappPcHelper
                     try { Directory.Delete(appDir, true); }
                     catch
                     {
-                        // Existing directory partially locked; move aside if possible.
                         string stale = appDir + ".old-" + Guid.NewGuid().ToString("N").Substring(0, 6);
                         Directory.Move(appDir, stale);
                     }
@@ -205,7 +660,6 @@ namespace MiniappPcHelper
                 Directory.Move(tempDir, appDir);
                 onProgress(100, "准备完成");
 
-                // Best-effort cleanup of older runtime caches.
                 CleanupOldCaches(baseDir, Path.GetFileName(appDir));
             }
             catch
@@ -235,43 +689,81 @@ namespace MiniappPcHelper
 
     internal sealed class ExtractSplashForm : Form
     {
-        private readonly Label _label;
-        private readonly ProgressBar _bar;
         private readonly string _appDir;
+        private readonly Image _logoImage;
+        private string _message = "首次启动正在准备运行环境，请稍候…";
+        private int _percent = 5;
+        private float _dpiScale = 1f;
         public Exception Error { get; private set; }
 
         public ExtractSplashForm(string appDir, Icon appIcon)
         {
             _appDir = appDir;
+            _logoImage = UiHelpers.LoadEmbeddedLogo(appIcon);
+
             Text = "小程序电脑端助手 " + BuildMeta.AppVersion;
             if (appIcon != null) Icon = appIcon;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             MinimizeBox = false;
             ControlBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
+            DoubleBuffered = true;
+            BackColor = Color.White;
             Font = new Font("Microsoft YaHei UI", 9.5f);
-            ClientSize = new Size(420, 128);
 
-            _label = new Label
+            using (var g = CreateGraphics())
             {
-                Location = new Point(22, 24),
-                Size = new Size(376, 28),
-                Text = "首次启动正在初始化运行环境，请稍候…"
-            };
-            _bar = new ProgressBar
-            {
-                Location = new Point(22, 62),
-                Size = new Size(376, 24),
-                Minimum = 0,
-                Maximum = 100,
-                Style = ProgressBarStyle.Continuous
-            };
-            Controls.Add(_label);
-            Controls.Add(_bar);
+                _dpiScale = Math.Max(1f, g.DpiX / 96f);
+            }
+            ClientSize = new Size(S(440), S(148));
 
             Shown += OnShownAsync;
+            FormClosed += (s, e) =>
+            {
+                if (_logoImage != null) _logoImage.Dispose();
+            };
+        }
+
+        private int S(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            UiHelpers.ConfigureHighQuality(e.Graphics);
+
+            if (_logoImage != null)
+            {
+                e.Graphics.DrawImage(_logoImage, new Rectangle(S(24), S(24), S(42), S(42)));
+            }
+
+            using (var titleFont = new Font("Microsoft YaHei UI", 10.5f, FontStyle.Bold))
+            using (var subFont = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular))
+            using (var titleBrush = new SolidBrush(Color.FromArgb(15, 23, 42)))
+            using (var subBrush = new SolidBrush(Color.FromArgb(100, 116, 139)))
+            {
+                e.Graphics.DrawString("小程序电脑端助手", titleFont, titleBrush, new PointF(S(78), S(24)));
+                e.Graphics.DrawString(_message, subFont, subBrush, new PointF(S(78), S(48)));
+            }
+
+            var trackRect = new RectangleF(S(24), S(96), S(392), S(12));
+            using (var trackPath = UiHelpers.CreateRoundedRectPath(trackRect, S(6)))
+            using (var trackBrush = new SolidBrush(Color.FromArgb(226, 232, 240)))
+            {
+                e.Graphics.FillPath(trackBrush, trackPath);
+            }
+
+            float fillWidth = Math.Max(S(14), trackRect.Width * Math.Max(0, Math.Min(100, _percent)) / 100f);
+            var fillRect = new RectangleF(trackRect.X, trackRect.Y, fillWidth, trackRect.Height);
+            using (var fillPath = UiHelpers.CreateRoundedRectPath(fillRect, S(6)))
+            using (var fillBrush = new LinearGradientBrush(fillRect, Color.FromArgb(37, 99, 235), Color.FromArgb(14, 165, 233), LinearGradientMode.Horizontal))
+            {
+                e.Graphics.FillPath(fillBrush, fillPath);
+            }
         }
 
         private async void OnShownAsync(object sender, EventArgs e)
@@ -288,8 +780,9 @@ namespace MiniappPcHelper
                             BeginInvoke((Action)(() =>
                             {
                                 if (IsDisposed) return;
-                                _bar.Value = Math.Max(0, Math.Min(100, pct));
-                                _label.Text = msg;
+                                _percent = Math.Max(0, Math.Min(100, pct));
+                                _message = msg;
+                                Invalidate();
                             }));
                         }
                         catch { }
@@ -312,95 +805,149 @@ namespace MiniappPcHelper
     internal sealed class ControlPanelForm : Form
     {
         private readonly string _appDir;
-        private readonly Label _status;
-        private readonly Button _startBtn;
-        private readonly Button _stopBtn;
-        private readonly Button _logsBtn;
+        private readonly Image _logoImage;
+        private readonly float _dpiScale = 1f;
+        private readonly StatusPillControl _statusPill;
+        private readonly TargetRowControl[] _targetRows;
+        private readonly string[] _targetNames = new[] { "盒马鲜生", "超盒算 NB", "山姆会员商店" };
+        private readonly ModernButton _startBtn;
+        private readonly ModernButton _stopBtn;
+        private readonly ModernButton _logsBtn;
         private readonly System.Windows.Forms.Timer _timer;
+        private readonly NotifyIcon _trayIcon;
+        private readonly ContextMenuStrip _trayMenu;
+        private readonly ToolStripMenuItem _trayStatusItem;
+        private readonly ToolStripMenuItem _trayShowItem;
+        private readonly ToolStripMenuItem _trayStartItem;
+        private readonly ToolStripMenuItem _trayStopItem;
+        private readonly ToolStripMenuItem _trayExitItem;
+        private string _hintMessage = "正在检测当前运行状态，请稍候…";
         private bool _busy;
+        private bool _allowClose;
+        private bool _trayTipShown;
+        private bool _helperRunning;
 
         public ControlPanelForm(string appDir, Icon appIcon)
         {
             _appDir = appDir;
+            _logoImage = UiHelpers.LoadEmbeddedLogo(appIcon);
+
             Text = "小程序电脑端助手 " + BuildMeta.AppVersion;
             if (appIcon != null) Icon = appIcon;
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None;
+            DoubleBuffered = true;
             Font = new Font("Microsoft YaHei UI", 9.5f);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(540, 355);
+            BackColor = Color.White;
 
-            _status = new Label
+            using (var g = CreateGraphics())
             {
-                Location = new Point(22, 18),
-                Size = new Size(496, 60),
-                Font = new Font("Microsoft YaHei UI", 11.5f, FontStyle.Bold),
-                ForeColor = Color.DarkSlateGray,
-                Text = "正在检测当前运行状态…"
-            };
+                _dpiScale = Math.Max(1f, g.DpiX / 96f);
+            }
+            ClientSize = new Size(S(740), S(456));
 
-            var help = new Label
+            // Left sidebar: Status pill + target rows
+            _statusPill = new StatusPillControl(_dpiScale)
             {
-                Location = new Point(22, 86),
-                Size = new Size(496, 114),
-                Text =
-                    "使用步骤：\r\n" +
-                    "1. 登录官方电脑微信，进入“发现 → 小程序”列表。\r\n" +
-                    "2. 点击下方“启动 / 修复”，然后打开盒马鲜生、超盒算 NB 或山姆会员商店。\r\n" +
-                    "3. 若首次仍被挡住，点小程序右上角“…” → “重新进入小程序”。\r\n" +
-                    "多个目标一次只开一个；切换目标前请先用右上角圆形按钮关闭当前目标。"
+                Location = new Point(S(24), S(94)),
+                Size = new Size(S(220), S(40))
             };
+            _statusPill.SetState("正在检测状态…", Color.FromArgb(226, 232, 240), Color.FromArgb(71, 85, 105), Color.FromArgb(148, 163, 184));
+            Controls.Add(_statusPill);
 
-            _startBtn = new Button
+            _targetRows = new TargetRowControl[_targetNames.Length];
+            int[] rowY = new[] { 182, 234, 286 };
+            for (int i = 0; i < _targetNames.Length; i++)
+            {
+                var row = new TargetRowControl(_targetNames[i], _dpiScale)
+                {
+                    Location = new Point(S(24), S(rowY[i])),
+                    Size = new Size(S(220), S(42))
+                };
+                _targetRows[i] = row;
+                Controls.Add(row);
+            }
+
+            // Right workspace: Action buttons + Footer link
+            _startBtn = new ModernButton(true, _dpiScale)
             {
                 Text = "启动 / 修复",
-                Location = new Point(22, 212),
-                Size = new Size(156, 42)
+                Location = new Point(S(296), S(334)),
+                Size = new Size(S(164), S(44))
             };
-            _stopBtn = new Button
+            _stopBtn = new ModernButton(false, _dpiScale)
             {
                 Text = "停止辅助",
-                Location = new Point(192, 212),
-                Size = new Size(134, 42)
+                Location = new Point(S(472), S(334)),
+                Size = new Size(S(112), S(44))
             };
-            _logsBtn = new Button
+            _logsBtn = new ModernButton(false, _dpiScale)
             {
                 Text = "打开日志目录",
-                Location = new Point(340, 212),
-                Size = new Size(178, 42)
-            };
-
-            var note = new Label
-            {
-                Location = new Point(22, 268),
-                Size = new Size(496, 42),
-                ForeColor = Color.DimGray,
-                Text = "修复可能关闭当前调试中的目标小程序窗口，之后重新进入即可。\r\n关闭此窗口不会停止后台辅助；需要停止时请点击“停止辅助”。"
+                Location = new Point(S(596), S(334)),
+                Size = new Size(S(116), S(44))
             };
 
             var openDirLink = new LinkLabel
             {
-                Location = new Point(22, 320),
+                Location = new Point(S(296), S(408)),
                 AutoSize = true,
-                Text = "查看运行目录"
+                Text = "查看运行目录",
+                Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Regular),
+                LinkColor = Color.FromArgb(37, 99, 235),
+                ActiveLinkColor = Color.FromArgb(29, 78, 216),
+                VisitedLinkColor = Color.FromArgb(37, 99, 235),
+                LinkBehavior = LinkBehavior.HoverUnderline,
+                BackColor = Color.White
             };
             openDirLink.LinkClicked += (s, e) => OpenFolder(_appDir);
 
-            var versionLabel = new Label
-            {
-                Location = new Point(260, 320),
-                Size = new Size(258, 22),
-                TextAlign = ContentAlignment.MiddleRight,
-                ForeColor = Color.Gray,
-                Text = "已验证 WMPF：26073 / 26308 / 26318"
-            };
-
-            _startBtn.Click += async (s, e) => await RunHelperScriptAsync("start-hema.ps1", "-Repair", "正在启动 / 修复，请稍候…", "启动未完成");
-            _stopBtn.Click += async (s, e) => await RunHelperScriptAsync("stop-hema-debug.ps1", "", "正在停止辅助程序…", "停止未完成");
+            _startBtn.Click += async (s, e) => await RunHelperScriptAsync("start-hema.ps1", "-Repair", "正在启动 / 修复…", "启动未完成");
+            _stopBtn.Click += async (s, e) => await RunHelperScriptAsync("stop-hema-debug.ps1", "", "正在停止辅助…", "停止未完成");
             _logsBtn.Click += (s, e) => OpenFolder(Path.Combine(_appDir, "logs"));
 
-            Controls.AddRange(new Control[] { _status, help, _startBtn, _stopBtn, _logsBtn, note, openDirLink, versionLabel });
+            Controls.AddRange(new Control[] { _startBtn, _stopBtn, _logsBtn, openDirLink });
+
+            _trayMenu = new ContextMenuStrip();
+            _trayMenu.Font = new Font("Microsoft YaHei UI", 9f);
+            _trayStatusItem = new ToolStripMenuItem("状态：正在检测…") { Enabled = false };
+            _trayShowItem = new ToolStripMenuItem("打开主窗口");
+            _trayShowItem.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+            _trayShowItem.Click += (s, e) => RestoreFromTray();
+            _trayStartItem = new ToolStripMenuItem("启动 / 修复");
+            _trayStartItem.Click += async (s, e) => await RunHelperScriptAsync("start-hema.ps1", "-Repair", "正在启动 / 修复…", "启动未完成", false);
+            _trayStopItem = new ToolStripMenuItem("停止辅助");
+            _trayStopItem.Click += async (s, e) => await RunHelperScriptAsync("stop-hema-debug.ps1", "", "正在停止辅助…", "停止未完成", false);
+            _trayExitItem = new ToolStripMenuItem("停止辅助并退出");
+            _trayExitItem.Click += async (s, e) => await ExitAndStopAsync();
+
+            _trayMenu.Items.AddRange(new ToolStripItem[]
+            {
+                _trayStatusItem,
+                new ToolStripSeparator(),
+                _trayShowItem,
+                _trayStartItem,
+                _trayStopItem,
+                new ToolStripSeparator(),
+                _trayExitItem
+            });
+
+            _trayIcon = new NotifyIcon
+            {
+                Icon = appIcon ?? SystemIcons.Application,
+                Text = "小程序电脑端助手",
+                ContextMenuStrip = _trayMenu,
+                Visible = true
+            };
+            _trayIcon.MouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    RestoreFromTray();
+                }
+            };
 
             _timer = new System.Windows.Forms.Timer { Interval = 3000 };
             _timer.Tick += (s, e) => RefreshStatus();
@@ -411,11 +958,174 @@ namespace MiniappPcHelper
                 RefreshStatus();
                 _timer.Start();
             };
+            FormClosing += (s, e) =>
+            {
+                if (!_allowClose && e.CloseReason == CloseReason.UserClosing)
+                {
+                    e.Cancel = true;
+                    Hide();
+                    if (!_trayTipShown)
+                    {
+                        _trayTipShown = true;
+                        string tipText = _helperRunning
+                            ? "后台辅助继续运行；点击托盘图标可重新打开，右键可停止辅助或退出。"
+                            : "已最小化到系统托盘；点击托盘图标可重新打开，右键可随时退出。";
+                        _trayIcon.ShowBalloonTip(2500, "小程序电脑端助手已最小化到托盘", tipText, ToolTipIcon.Info);
+                    }
+                }
+            };
             FormClosed += (s, e) =>
             {
                 _timer.Stop();
                 _timer.Dispose();
+                if (_trayIcon != null)
+                {
+                    _trayIcon.Visible = false;
+                    _trayIcon.Dispose();
+                }
+                if (_trayMenu != null)
+                {
+                    _trayMenu.Dispose();
+                }
+                if (_logoImage != null) _logoImage.Dispose();
             };
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (NativeWin32.ShowMainWindowMessage != 0 && m.Msg == NativeWin32.ShowMainWindowMessage)
+            {
+                RestoreFromTray();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private void RestoreFromTray()
+        {
+            if (IsDisposed) return;
+            if (!Visible)
+            {
+                Show();
+            }
+            if (WindowState == FormWindowState.Minimized)
+            {
+                WindowState = FormWindowState.Normal;
+            }
+            Activate();
+            BringToFront();
+            NativeWin32.SetForegroundWindow(Handle);
+            RefreshStatus();
+        }
+
+        private int S(int px)
+        {
+            return (int)Math.Round(px * _dpiScale);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            UiHelpers.ConfigureHighQuality(e.Graphics);
+
+            int sidebarWidth = S(268);
+
+            // 1. Left sidebar surface & divider
+            using (var sideBrush = new SolidBrush(Color.FromArgb(244, 247, 251)))
+            {
+                e.Graphics.FillRectangle(sideBrush, 0, 0, sidebarWidth, ClientSize.Height);
+            }
+            using (var divPen = new Pen(Color.FromArgb(226, 232, 240), 1f))
+            {
+                e.Graphics.DrawLine(divPen, sidebarWidth - 1, 0, sidebarWidth - 1, ClientSize.Height);
+            }
+
+            // 2. Brand lockup (Logo 2 + title + friendly version)
+            if (_logoImage != null)
+            {
+                e.Graphics.DrawImage(_logoImage, new Rectangle(S(24), S(26), S(44), S(44)));
+            }
+            using (var brandFont = new Font("Microsoft YaHei UI", 11f, FontStyle.Bold))
+            using (var verFont = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular))
+            using (var darkBrush = new SolidBrush(Color.FromArgb(15, 23, 42)))
+            using (var mutedBrush = new SolidBrush(Color.FromArgb(100, 116, 139)))
+            {
+                e.Graphics.DrawString("小程序电脑端助手", brandFont, darkBrush, new PointF(S(78), S(27)));
+                e.Graphics.DrawString("桌面版 · " + BuildMeta.AppVersion, verFont, mutedBrush, new PointF(S(79), S(51)));
+
+                // Section label above targets
+                e.Graphics.DrawString("支持的小程序", verFont, mutedBrush, new PointF(S(26), S(156)));
+
+                // Sidebar bottom divider & clean non-technical footer
+                using (var footLinePen = new Pen(Color.FromArgb(226, 232, 240), 1f))
+                {
+                    e.Graphics.DrawLine(footLinePen, S(24), S(396), S(244), S(396));
+                }
+                e.Graphics.DrawString("仅作用于以上小程序 · 不修改微信", verFont, mutedBrush, new PointF(S(24), S(412)));
+            }
+
+            // 3. Right workspace: Friendly status hint card
+            var hintRect = new RectangleF(S(296), S(26), S(416), S(78));
+            using (var hintPath = UiHelpers.CreateRoundedRectPath(hintRect, S(12)))
+            using (var cardFill = new SolidBrush(Color.FromArgb(248, 250, 252)))
+            using (var cardBorder = new Pen(Color.FromArgb(226, 232, 240), 1f))
+            {
+                e.Graphics.FillPath(cardFill, hintPath);
+                e.Graphics.DrawPath(cardBorder, hintPath);
+            }
+            var hintTextRect = new RectangleF(S(314), S(36), S(380), S(58));
+            using (var hintFont = new Font("Microsoft YaHei UI", 9.2f, FontStyle.Regular))
+            using (var hintBrush = new SolidBrush(Color.FromArgb(71, 85, 105)))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
+            {
+                e.Graphics.DrawString(_hintMessage, hintFont, hintBrush, hintTextRect, sf);
+            }
+
+            // 4. Right workspace: Spacious 3-step guide card
+            var guideRect = new RectangleF(S(296), S(122), S(416), S(190));
+            using (var guidePath = UiHelpers.CreateRoundedRectPath(guideRect, S(12)))
+            using (var cardFill = new SolidBrush(Color.FromArgb(248, 250, 252)))
+            using (var cardBorder = new Pen(Color.FromArgb(226, 232, 240), 1f))
+            {
+                e.Graphics.FillPath(cardFill, guidePath);
+                e.Graphics.DrawPath(cardBorder, guidePath);
+            }
+
+            using (var headerFont = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold))
+            using (var badgeFont = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold))
+            using (var stepFont = new Font("Microsoft YaHei UI", 9.2f, FontStyle.Regular))
+            using (var headerBrush = new SolidBrush(Color.FromArgb(15, 23, 42)))
+            using (var badgeFill = new SolidBrush(Color.FromArgb(219, 234, 254)))
+            using (var badgeTextBrush = new SolidBrush(Color.FromArgb(29, 78, 216)))
+            using (var stepBrush = new SolidBrush(Color.FromArgb(51, 65, 85)))
+            using (var centerSf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                e.Graphics.DrawString("使用步骤", headerFont, headerBrush, new PointF(S(314), S(140)));
+
+                string[] steps = new[]
+                {
+                    "登录电脑微信，进入「发现 → 小程序」列表。",
+                    "点击下方「启动 / 修复」，随后打开要用的小程序。",
+                    "一次只开一个目标，切换前请先点右上角关闭当前窗口。"
+                };
+                int[] stepY = new[] { 178, 222, 266 };
+                float badgeSize = S(20);
+                for (int i = 0; i < steps.Length; i++)
+                {
+                    var circleRect = new RectangleF(S(314), S(stepY[i]) + S(1), badgeSize, badgeSize);
+                    e.Graphics.FillEllipse(badgeFill, circleRect);
+                    e.Graphics.DrawString((i + 1).ToString(), badgeFont, badgeTextBrush, circleRect, centerSf);
+                    e.Graphics.DrawString(steps[i], stepFont, stepBrush, new RectangleF(S(344), S(stepY[i]), S(354), S(38)));
+                }
+            }
+
+            // 5. Right workspace bottom right note
+            using (var noteFont = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular))
+            using (var noteBrush = new SolidBrush(Color.FromArgb(100, 116, 139)))
+            using (var rightSf = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Near })
+            {
+                e.Graphics.DrawString("关闭窗口将最小化到右下角托盘", noteFont, noteBrush, new RectangleF(S(460), S(408), S(252), S(24)), rightSf);
+            }
         }
 
         private static void OpenFolder(string path)
@@ -464,6 +1174,41 @@ namespace MiniappPcHelper
             }
         }
 
+        private void UpdateActiveTarget(string activeName)
+        {
+            for (int i = 0; i < _targetNames.Length; i++)
+            {
+                bool match = !string.IsNullOrEmpty(activeName)
+                    && string.Equals(_targetNames[i], activeName, StringComparison.OrdinalIgnoreCase);
+                _targetRows[i].SetActive(match);
+            }
+        }
+
+        private void SetUiState(string pillText, Color pillBack, Color pillFore, Color dotColor, string hint, string activeTarget)
+        {
+            _statusPill.SetState(pillText, pillBack, pillFore, dotColor);
+            UpdateActiveTarget(activeTarget);
+            if (!string.Equals(_hintMessage, hint, StringComparison.Ordinal))
+            {
+                _hintMessage = hint;
+                Invalidate(new Rectangle(S(294), S(24), S(420), S(82)));
+            }
+            if (_trayStatusItem != null)
+            {
+                _trayStatusItem.Text = "状态：" + pillText;
+            }
+            if (_trayExitItem != null)
+            {
+                _trayExitItem.Text = _helperRunning ? "停止辅助并退出" : "退出助手";
+            }
+            if (_trayIcon != null)
+            {
+                string tip = "小程序电脑端助手 · " + pillText;
+                if (tip.Length > 63) tip = tip.Substring(0, 62) + "…";
+                _trayIcon.Text = tip;
+            }
+        }
+
         private void RefreshStatus()
         {
             if (_busy || IsDisposed) return;
@@ -471,14 +1216,31 @@ namespace MiniappPcHelper
             {
                 if (!IsLocalPortListening(62000))
                 {
-                    SetStatus("辅助程序未运行。请点击“启动 / 修复”。", Color.DarkSlateGray);
+                    _helperRunning = false;
+                    SetUiState(
+                        "尚未启动",
+                        Color.FromArgb(226, 232, 240),
+                        Color.FromArgb(71, 85, 105),
+                        Color.FromArgb(148, 163, 184),
+                        "请先登录电脑微信并停留在小程序列表，再点击下方「启动 / 修复」开启辅助。",
+                        null
+                    );
                     return;
                 }
+
+                _helperRunning = true;
 
                 string statePath = Path.Combine(_appDir, "hema-watch-status.json");
                 if (!File.Exists(statePath))
                 {
-                    SetStatus("调试端口已监听，但未找到当前状态文件。可点击“启动 / 修复”。", Color.DarkOrange);
+                    SetUiState(
+                        "检测到旧实例运行中",
+                        Color.FromArgb(254, 243, 199),
+                        Color.FromArgb(180, 83, 9),
+                        Color.FromArgb(245, 158, 11),
+                        "后台已有运行中的旧版辅助，建议点击下方「启动 / 修复」切换到当前版本。",
+                        null
+                    );
                     return;
                 }
 
@@ -490,46 +1252,88 @@ namespace MiniappPcHelper
 
                 if (!IsNodeProcessAlive(pid))
                 {
-                    SetStatus("自动放行程序未运行或端口被其他实例占用。请点击“启动 / 修复”。", Color.DarkOrange);
+                    SetUiState(
+                        "后台需要修复",
+                        Color.FromArgb(254, 243, 199),
+                        Color.FromArgb(180, 83, 9),
+                        Color.FromArgb(245, 158, 11),
+                        "自动放行服务未正常运行或存在旧版占用，请点击下方「启动 / 修复」。",
+                        null
+                    );
                     return;
                 }
 
                 switch (state)
                 {
                     case "patched":
-                        SetStatus("已放行：" + name + "。若页面仍受限，请选“重新进入小程序”。", Color.DarkGreen);
+                        SetUiState(
+                            "已放行：" + name,
+                            Color.FromArgb(236, 253, 245),
+                            Color.FromArgb(4, 120, 87),
+                            Color.FromArgb(16, 185, 129),
+                            "已成功放行，现在可正常浏览。若页面仍受限，请点小程序右上角「…」→「重新进入小程序」。",
+                            name
+                        );
                         break;
                     case "patch_failed":
-                        SetStatus("本次放行失败。可尝试点击“启动 / 修复”；仍失败请查看日志。", Color.DarkRed);
-                        break;
                     case "unsupported_module_signature":
-                        SetStatus("小程序代码签名已变化，需要更新适配。", Color.DarkRed);
+                        SetUiState(
+                            "放行遇到问题",
+                            Color.FromArgb(254, 242, 242),
+                            Color.FromArgb(185, 28, 28),
+                            Color.FromArgb(239, 68, 68),
+                            "本次放行未能生效，可重试点击「启动 / 修复」；若仍无法解决，请打开日志目录查看。",
+                            null
+                        );
                         break;
                     default:
-                        SetStatus("辅助已启动，等待目标小程序连接（盒马 / NB / 山姆）。", Color.FromArgb(12, 108, 186));
+                        SetUiState(
+                            "等待打开小程序",
+                            Color.FromArgb(239, 246, 255),
+                            Color.FromArgb(29, 78, 216),
+                            Color.FromArgb(37, 99, 235),
+                            "辅助已就绪，现在可以直接从电脑微信打开盒马鲜生、超盒算 NB 或山姆会员商店。",
+                            null
+                        );
                         break;
                 }
             }
             catch (Exception ex)
             {
-                SetStatus("读取状态异常：" + ex.Message, Color.DarkRed);
+                SetUiState(
+                    "读取状态失败",
+                    Color.FromArgb(254, 242, 242),
+                    Color.FromArgb(185, 28, 28),
+                    Color.FromArgb(239, 68, 68),
+                    "读取状态时发生异常：" + ex.Message,
+                    null
+                );
             }
         }
 
-        private void SetStatus(string text, Color color)
+        private async Task<bool> RunHelperScriptAsync(string scriptName, string extraArgs, string progressText, string errorTitle, bool focusWindow = true)
         {
-            _status.Text = text;
-            _status.ForeColor = color;
-        }
-
-        private async Task RunHelperScriptAsync(string scriptName, string extraArgs, string progressText, string errorTitle)
-        {
-            if (_busy) return;
+            if (_busy) return false;
             _busy = true;
             _startBtn.Enabled = false;
             _stopBtn.Enabled = false;
-            SetStatus(progressText, Color.DarkSlateGray);
+            if (_trayStartItem != null) _trayStartItem.Enabled = false;
+            if (_trayStopItem != null) _trayStopItem.Enabled = false;
+            if (_trayExitItem != null) _trayExitItem.Enabled = false;
+            if (focusWindow && Visible)
+            {
+                Activate();
+            }
+            SetUiState(
+                progressText,
+                Color.FromArgb(239, 246, 255),
+                Color.FromArgb(29, 78, 216),
+                Color.FromArgb(37, 99, 235),
+                "正在处理中，请稍候几秒，过程中可能会短暂关闭当前小程序窗口。",
+                null
+            );
 
+            bool success = false;
             string tempLog = Path.Combine(Path.GetTempPath(), "miniapp-pc-helper-" + Guid.NewGuid().ToString("N") + ".log");
             try
             {
@@ -571,11 +1375,17 @@ namespace MiniappPcHelper
                     {
                         detail = exitCode == -1 ? "操作超时（超过 45 秒），请打开日志目录查看详情。" : ("脚本返回退出码 " + exitCode);
                     }
+                    if (!Visible) RestoreFromTray();
                     MessageBox.Show(this, detail, errorTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else
+                {
+                    success = true;
                 }
             }
             catch (Exception ex)
             {
+                if (!Visible) RestoreFromTray();
                 MessageBox.Show(this, ex.Message, errorTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -584,8 +1394,24 @@ namespace MiniappPcHelper
                 _busy = false;
                 _startBtn.Enabled = true;
                 _stopBtn.Enabled = true;
+                if (_trayStartItem != null) _trayStartItem.Enabled = true;
+                if (_trayStopItem != null) _trayStopItem.Enabled = true;
+                if (_trayExitItem != null) _trayExitItem.Enabled = true;
                 RefreshStatus();
             }
+            return success;
+        }
+
+        private async Task ExitAndStopAsync()
+        {
+            if (_busy) return;
+            if (IsLocalPortListening(62000))
+            {
+                bool ok = await RunHelperScriptAsync("stop-hema-debug.ps1", "", "正在停止辅助并退出…", "停止未完成", false);
+                if (!ok) return;
+            }
+            _allowClose = true;
+            Close();
         }
     }
 
@@ -608,30 +1434,37 @@ namespace MiniappPcHelper
             {
                 if (!created)
                 {
-                    NativeWin32.BringExistingToFront("小程序电脑端助手");
+                    NativeWin32.NotifyExistingInstance();
                     return 0;
                 }
 
                 Icon appIcon = null;
                 try { appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
-                string appDir = PayloadManager.GetAppDir();
-                if (!PayloadManager.IsExtracted(appDir))
+                try
                 {
-                    using (var splash = new ExtractSplashForm(appDir, appIcon))
+                    string appDir = PayloadManager.GetAppDir();
+                    if (!PayloadManager.IsExtracted(appDir))
                     {
-                        var res = splash.ShowDialog();
-                        if (res != DialogResult.OK)
+                        using (var splash = new ExtractSplashForm(appDir, appIcon))
                         {
-                            string msg = splash.Error != null ? splash.Error.Message : "初始化被取消。";
-                            MessageBox.Show(msg, "初始化失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                            return 1;
+                            var res = splash.ShowDialog();
+                            if (res != DialogResult.OK)
+                            {
+                                string msg = splash.Error != null ? splash.Error.Message : "初始化被取消。";
+                                MessageBox.Show(msg, "初始化失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                return 1;
+                            }
                         }
                     }
-                }
 
-                Application.Run(new ControlPanelForm(appDir, appIcon));
-                try { mutex.ReleaseMutex(); } catch { }
+                    Application.Run(new ControlPanelForm(appDir, appIcon));
+                }
+                finally
+                {
+                    if (appIcon != null) appIcon.Dispose();
+                    try { mutex.ReleaseMutex(); } catch { }
+                }
                 return 0;
             }
         }
