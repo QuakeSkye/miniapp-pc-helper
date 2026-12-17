@@ -104,3 +104,14 @@ Same Windows x64 computer after official WeChat runtime upgraded to WMPF **26318
 | Automated checks | `npm run check` (36 native-scope unit tests covering 26073, 26308, and 26318), C# launcher build check, and PowerShell `Parser.ParseFile` checks passed |
 
 Still not established: cart/order/payment flows, non-x64/other OS environments, or future WMPF/package updates.
+
+## 2026-12-17 — Hema popup z-index reset fix
+
+Same Windows x64 computer on WMPF **26318** with Hema Fresh (`wx26a31270d9ab25e0`, page package `176`).
+
+| Item | Observed result |
+|---|---|
+| Issue & root cause | On Windows launch, Hema's platform-ban dialog (`zIndex: 9999999`) could run before `hema-watch.mjs` applied the JS patch, leaving `getApp().globalZIndex` polluted at `>= 9999999`. Once `globalZIndex` exceeded `10000000`, WeChat WebView's `rpx` style rewriter clamped `.mot-popup` inline `z-index` values (when `style` contained `rpx`, such as the product-parameter sheet's `--mM: 36rpx`) down to `10000000`, while `.mot-overlay` (without `rpx`) stayed above `10000000` and covered the dialog. |
+| Patch update | Updated `hema-watch.mjs` and `hema-session.mjs` to reset `getApp().globalZIndex` back to `1000` whenever `>= 9999999` (immediately after `popup.clear()` and with a `50ms` follow-up timer cleared on `restore()`), preserving the pre-reset value in `__HEMA_DESKTOP_DIAG__.originalGlobalZIndex`. |
+| Live verification (user-confirmed + read-only CDP) | Reopening Hema Fresh observed `originalGlobalZIndex: 10000000` reset to `1000` (`1001` on popup open); clicking "成分配料" opened the "商品参数" sheet with both `.mot-overlay` and `.mot-popup` at `z-index: 1001` and interactive popup content on top. User confirmed 超盒算 NB (`wx28be50015b0f8a29`) and 山姆会员商店 (`wxb344a8513eaaf849`) do not exhibit this product-parameter popup issue. |
+| Automated checks | `npm run check`, PowerShell `Parser.ParseFile` checks across `*.ps1`, and `scripts/build-release.ps1 -Version v1.0.4 -ReuseLocalFrida` (including bundled Node/Frida and single-file `.exe --smoke-test`) passed. |

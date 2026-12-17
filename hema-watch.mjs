@@ -38,9 +38,15 @@ const patchExpression = appid => `(()=>{
   if(globalThis.__HEMA_DESKTOP_DIAG__)return 'already_patched';
   const manager=e,popup=l.GI;
   if(typeof manager.isBannedPlatform!=='function'||typeof popup.clear!=='function'||typeof manager.prepareQueue!=='function')throw Error('Signature changed');
-  globalThis.__HEMA_DESKTOP_DIAG__={manager,popup,originalCheck:manager.isBannedPlatform,originalCache:manager.bannedPlatformCache,
-    restore(){manager.isBannedPlatform=this.originalCheck;manager.bannedPlatformCache=this.originalCache;popup.clear();manager.isOpen=false;delete globalThis.__HEMA_DESKTOP_DIAG__;return 'restored';}};
+  const app=typeof getApp==='function'?getApp():null;
+  const originalGlobalZIndex=app?app.globalZIndex:undefined;
+  const resetZIndex=()=>{if(app&&typeof app.globalZIndex==='number'&&app.globalZIndex>=9999999)app.globalZIndex=1000;};
+  let zIndexTimer=null;
+  globalThis.__HEMA_DESKTOP_DIAG__={manager,popup,originalCheck:manager.isBannedPlatform,originalCache:manager.bannedPlatformCache,originalGlobalZIndex,
+    restore(){if(zIndexTimer){clearTimeout(zIndexTimer);zIndexTimer=null;}manager.isBannedPlatform=this.originalCheck;manager.bannedPlatformCache=this.originalCache;popup.clear();manager.isOpen=false;delete globalThis.__HEMA_DESKTOP_DIAG__;return 'restored';}};
   manager.isBannedPlatform=function(){return false};manager.bannedPlatformCache=false;popup.clear();manager.isOpen=false;
+  resetZIndex();
+  zIndexTimer=setTimeout(()=>{zIndexTimer=null;resetZIndex();},50);
   manager.prepareQueue(()=>{if(manager.callbackQueue.length)manager.requestQueue()});
   return 'patched';
 })()`;
